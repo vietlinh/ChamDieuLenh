@@ -1,0 +1,58 @@
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
+from sqlalchemy.orm import Session
+
+from app.core.deps import get_current_user
+from app.database import get_db
+from app.models.user import UserAccount
+from app.services import evidence_service
+
+router = APIRouter(prefix="/api/evidence", tags=["evidence"])
+
+
+@router.post("/snapshot", status_code=status.HTTP_201_CREATED)
+def upload_snapshot(
+    error_record_id: int = Form(...),
+    session_id: int = Form(...),
+    file: UploadFile = File(...),
+    _: UserAccount = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    evidence = evidence_service.save_snapshot(db, error_record_id, file, session_id)
+    return {
+        "id": evidence.id,
+        "error_record_id": evidence.error_record_id,
+        "image_path": evidence.image_path,
+        "captured_at": evidence.captured_at,
+        "file_size_kb": evidence.file_size_kb,
+    }
+
+
+@router.post("/video", status_code=status.HTTP_201_CREATED)
+def upload_video(
+    error_record_id: int = Form(...),
+    session_id: int = Form(...),
+    start_offset: float = Form(...),
+    end_offset: float = Form(...),
+    file: UploadFile = File(...),
+    _: UserAccount = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    evidence = evidence_service.save_video(db, error_record_id, file, session_id, start_offset, end_offset)
+    return {
+        "id": evidence.id,
+        "error_record_id": evidence.error_record_id,
+        "video_path": evidence.video_path,
+        "start_offset": evidence.start_offset,
+        "end_offset": evidence.end_offset,
+        "file_size_mb": float(evidence.file_size_mb) if evidence.file_size_mb else None,
+        "created_at": evidence.created_at,
+    }
+
+
+@router.get("/{evidence_id}")
+def get_evidence(
+    evidence_id: int,
+    _: UserAccount = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return evidence_service.get_evidence_path(db, evidence_id)

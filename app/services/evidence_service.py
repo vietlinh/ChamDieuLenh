@@ -1,0 +1,101 @@
+import os
+from datetime import datetime
+from pathlib import Path
+
+from fastapi import UploadFile
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.core.exceptions import bad_request, not_found
+from app.models.evidence import ErrorRecord, SnapshotEvidence, VideoEvidence
+
+
+def save_snapshot(db: Session, error_record_id: int, file: UploadFile, session_id: int) -> SnapshotEvidence:
+    error = db.query(ErrorRecord).filter(ErrorRecord.id == error_record_id).first()
+    if not error:
+        raise not_found("ErrorRecord")
+    if error.phase != "local":
+        raise bad_request("Snapshot evidence only applies to local (Làm chậm) phase")
+
+    dest_dir = Path(settings.DATA_DIR) / "snapshots" / str(session_id)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    filename = f"{error_record_id}_{datetime.utcnow().strftime('%Y%m%d%H%M%S')}.jpg"
+    dest_path = dest_dir / filename
+
+    content = file.file.read()
+    dest_path.write_bytes(content)
+    size_kb = len(content) // 1024
+
+    relative_path = str(dest_path.relative_to(Path(settings.DATA_DIR)))
+
+    evidence = SnapshotEvidence(
+        error_record_id=error_record_id,
+        image_path=relative_path,
+        file_size_kb=size_kb,
+    )
+    db.add(evidence)
+    db.commit()
+    db.refresh(evidence)
+    return evidence
+
+
+def save_video(
+    db: Session,
+    error_record_id: int,
+    file: UploadFile,
+    session_id: int,
+    start_offset: float,
+    end_offset: float,
+) -> VideoEvidence:
+    error = db.query(ErrorRecord).filter(ErrorRecord.id == error_record_id).first()
+    if not error:
+        raise not_found("ErrorRecord")
+    if error.phase != "global":
+        raise bad_request("Video evidence only applies to global (Tổng hợp) phase")
+
+    dest_dir = Path(settings.DATA_DIR) / "videos" / str(session_id)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    filename = f"{error_record_id}_{datetime.utcnow().strftime('%Y%m%d%H%M%S')}.mp4"
+    dest_path = dest_dir / filename
+
+    content = file.file.read()
+    dest_path.write_bytes(content)
+    size_mb = round(len(content) / (1024 * 1024), 2)
+
+    relative_path = str(dest_path.relative_to(Path(settings.DATA_DIR)))
+
+    evidence = VideoEvidence(
+        error_record_id=error_record_id,
+        video_path=relative_path,
+        start_offset=start_offset,
+        end_offset=end_offset,
+        file_size_mb=size_mb,
+    )
+    db.add(evidence)
+    db.commit()
+    db.refresh(evidence)
+    return evidence
+
+
+def get_evidence_path(db: Session, evidence_id: int) -> dict:
+    snapshot = db.query(SnapshotEvidence).filter(SnapshotEvidence.id == evidence_id).first()
+    if snapshot:
+        return {
+            "id": snapshot.id,
+            "type": "snapshot",
+            "path": str(Path(settings.DATA_DIR) / snapshot.image_path),
+            "error_record_id": snapshot.error_record_id,
+        }
+
+    video = db.query(VideoEvidence).filter(VideoEvidence.id == evidence_id).first()
+    if video:
+        return {
+            "id": video.id,
+            "type": "video",
+            "path": str(Path(settings.DATA_DIR) / video.video_path),
+            "error_record_id": video.error_record_id,
+            "start_offset": video.start_offset,
+            "end_offset": video.end_offset,
+        }
+
+    raise not_found("Evidence")
