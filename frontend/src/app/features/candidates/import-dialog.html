@@ -1,0 +1,82 @@
+<p-dialog
+  header="Nhập thí sinh từ Excel"
+  [(visible)]="visible"
+  [modal]="true"
+  [style]="{ width: '760px' }"
+  [draggable]="false"
+  (onHide)="reset()"
+>
+  <div class="import-body">
+    <p-message severity="info" styleClass="w-full">
+      File Excel cần các cột: <b>Mã, Họ tên, Đơn vị, Loại, Cấp bậc, Giới tính</b>.
+      Hệ thống sẽ kiểm tra và hiển thị xem trước trước khi lưu.
+    </p-message>
+
+    <div class="upload-row">
+      <p-fileupload
+        mode="basic"
+        chooseLabel="Chọn file Excel"
+        chooseIcon="pi pi-upload"
+        accept=".xlsx,.xls"
+        [auto]="false"
+        [customUpload]="true"
+        (onSelect)="onSelect($event)"
+        [maxFileSize]="10000000"
+      />
+      @if (fileName()) {
+        <span class="file-name"><i class="pi pi-file-excel"></i> {{ fileName() }}</span>
+      }
+      @if (uploading()) {
+        <span class="text-muted"><i class="pi pi-spin pi-spinner"></i> Đang phân tích...</span>
+      }
+    </div>
+
+    @if (preview(); as p) {
+      <div class="summary-row">
+        <p-tag [value]="'Tổng: ' + p.total" severity="secondary" />
+        <p-tag [value]="'Hợp lệ: ' + p.valid" severity="success" />
+        <p-tag [value]="'Lỗi: ' + p.errors" [severity]="p.errors > 0 ? 'danger' : 'secondary'" />
+      </div>
+
+      <p-table [value]="p.rows" styleClass="p-datatable-sm" scrollHeight="320px" [scrollable]="true">
+        <ng-template pTemplate="header">
+          <tr>
+            <th style="width: 4rem">Dòng</th>
+            <th>Mã</th>
+            <th>Họ tên</th>
+            <th>Đơn vị</th>
+            <th>Loại</th>
+            <th>Trạng thái</th>
+          </tr>
+        </ng-template>
+        <ng-template pTemplate="body" let-r>
+          <tr [class.row-error]="r.error">
+            <td>{{ r.row }}</td>
+            <td>{{ r.candidate_code }}</td>
+            <td>{{ r.full_name }}</td>
+            <td>{{ r.unit }}</td>
+            <td>{{ r.candidate_type }}</td>
+            <td>
+              @if (r.error) {
+                <p-tag [value]="r.error" severity="danger" />
+              } @else {
+                <p-tag value="Hợp lệ" severity="success" />
+              }
+            </td>
+          </tr>
+        </ng-template>
+      </p-table>
+    }
+  </div>
+
+  <ng-template pTemplate="footer">
+    <p-button label="Đóng" severity="secondary" [text]="true" (onClick)="close()" />
+    <p-button
+      label="Xác nhận nhập"
+      icon="pi pi-check"
+      [loading]="confirming()"
+      [disabled]="!preview() || (preview()!.valid === 0)"
+      (onClick)="confirmImport()"
+    />
+  </ng-template>
+</p-dialog>

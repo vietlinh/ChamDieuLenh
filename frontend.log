@@ -1,0 +1,54 @@
+
+> frontend@0.0.0 start
+> ng serve
+
+[33m❯[39m Building...
+[32m✔[39m Building...
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m         [2m | [22m [1mRaw size[22m
+[32mstyles.css[39m         [2m | [22m[2mstyles[22m        [2m | [22m[36m465.50 kB[39m[2m | [22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m          [2m | [22m  [36m8.17 kB[39m[2m | [22m
+[32mchunk-34UAYT5K.js[39m  [2m | [22m[2m-[22m             [2m | [22m  [36m3.48 kB[39m[2m | [22m
+[32mchunk-4MQVVKOU.js[39m  [2m | [22m[2m-[22m             [2m | [22m  [36m1.11 kB[39m[2m | [22m
+
+[1m [22m                  [2m | [22m[1mInitial total[22m [2m | [22m[1m478.25 kB[22m
+
+[1mLazy chunk files[22m   [2m | [22m[1mNames[22m         [2m | [22m [1mRaw size[22m
+[32mchunk-HHBL3LWK.js[39m  [2m | [22m[2mscoring[22m       [2m | [22m [36m62.60 kB[39m[2m | [22m
+[32mchunk-WJXM5OT2.js[39m  [2m | [22m[2mcandidates[22m    [2m | [22m [36m53.02 kB[39m[2m | [22m
+[32mchunk-QHBI727A.js[39m  [2m | [22m[2msession-result[22m[2m | [22m [36m35.72 kB[39m[2m | [22m
+[32mchunk-GAIARN2K.js[39m  [2m | [22m[2mbarem[22m         [2m | [22m [36m31.66 kB[39m[2m | [22m
+[32mchunk-SKOPVHIV.js[39m  [2m | [22m[2mmain-layout[22m   [2m | [22m [36m25.72 kB[39m[2m | [22m
+[32mchunk-KVCAPIQD.js[39m  [2m | [22m[2mdashboard[22m     [2m | [22m [36m20.73 kB[39m[2m | [22m
+[32mchunk-PXY3CHCC.js[39m  [2m | [22m[2msessions[22m      [2m | [22m [36m17.65 kB[39m[2m | [22m
+[32mchunk-STD2HHNC.js[39m  [2m | [22m[2mlogin[22m         [2m | [22m [36m12.98 kB[39m[2m | [22m
+[32mchunk-XSXCNX36.js[39m  [2m | [22m[2m-[22m             [2m | [22m  [36m1.71 kB[39m[2m | [22m
+[32mchunk-EDOMI6GD.js[39m  [2m | [22m[2m-[22m             [2m | [22m  [36m1.67 kB[39m[2m | [22m
+[32mchunk-SF3E2DRQ.js[39m  [2m | [22m[2m-[22m             [2m | [22m  [36m1.64 kB[39m[2m | [22m
+[32mchunk-VIHQB4K5.js[39m  [2m | [22m[2m-[22m             [2m | [22m  [36m1.46 kB[39m[2m | [22m
+
+Application bundle generation complete. [3.085 seconds] - 2026-06-24T14:59:48.166Z
+
+[1m[33m[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mDeprecation[0m [1m[35m[plugin angular-sass][0m
+
+    src/styles.scss:5:8:
+[37m      5 │ @import [32m[37m'primeflex/primeflex.scss';
+        ╵         [32m^[0m
+
+
+  Sass @import rules are deprecated and will be removed in Dart Sass 3.0.0.
+  
+  More info and automated migrator: [4mhttps://sass-lang.com/d/import[0m
+
+  The plugin "angular-sass" was triggered by this import
+
+    angular:styles/global:styles:1:8:
+[37m      1 │ @import [32m'src/styles.scss'[37m;
+        ╵         [32m~~~~~~~~~~~~~~~~~[0m
+
+[39m[22m
+Watch mode enabled. Watching for file changes...
+NOTE: Raw file sizes do not reflect development server per-request transformations.
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m4200[22m/[39m
+[1m[31m[2m10:00:23 PM[22m[1m [31m[1m[vite][22m[1m[31m [31mhttp proxy error: /api/docs[31m
+Error: connect ECONNREFUSED ::1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1615:16)[39m[22m

@@ -1,0 +1,89 @@
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+
+  .spacer {
+    flex: 1;
+  }
+}
+
+.active-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+
+  label {
+    font-size: 0.88rem;
+    cursor: pointer;
+  }
+}
+
+:host ::ng-deep .filter-select {
+  min-width: 180px;
+}
+
+.fw-600 {
+  font-weight: 600;
+}
+
+.text-right {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.empty-cell {
+  text-align: center;
+  padding: 2rem;
+  color: var(--p-text-muted-color);
+}
+
+.grid-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding-top: 0.5rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+
+  label {
+    font-weight: 600;
+    font-size: 0.86rem;
+  }
+
+  .req {
+    color: var(--p-red-500);
+  }
+
+  &.inline-field {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.6rem;
+
+    label {
+      margin: 0;
+    }
+  }
+}
+
+.col-12 { flex: 0 0 100%; }
+.col-6 { flex: 1 1 calc(50% - 0.5rem); }
+
+@media (max-width: 560px) {
+  .col-6 { flex: 0 0 100%; }
+}

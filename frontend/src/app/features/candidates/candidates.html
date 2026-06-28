@@ -1,0 +1,159 @@
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Quản lý thí sinh</h1>
+    <p class="page-subtitle">Danh sách chiến sĩ / sĩ quan tham gia chấm điều lệnh</p>
+  </div>
+  <div class="header-actions">
+    <p-button
+      label="Nhập Excel"
+      icon="pi pi-file-excel"
+      severity="success"
+      [outlined]="true"
+      (onClick)="importVisible.set(true)"
+    />
+    <p-button label="Thêm thí sinh" icon="pi pi-plus" (onClick)="openCreate()" />
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-toolbar">
+    <p-iconfield iconPosition="left">
+      <p-inputicon styleClass="pi pi-search" />
+      <input
+        pInputText
+        type="text"
+        placeholder="Tìm theo tên, mã, đơn vị..."
+        [value]="searchTerm"
+        (input)="onSearchChange($any($event.target).value)"
+      />
+    </p-iconfield>
+  </div>
+
+  <p-table
+    [value]="items()"
+    [lazy]="true"
+    (onLazyLoad)="loadLazy($event)"
+    [paginator]="true"
+    [rows]="rows"
+    [totalRecords]="total()"
+    [loading]="loading()"
+    [rowsPerPageOptions]="[10, 20, 50]"
+    [showCurrentPageReport]="true"
+    currentPageReportTemplate="{first} - {last} / {totalRecords}"
+    styleClass="p-datatable-sm"
+    [rowHover]="true"
+  >
+    <ng-template pTemplate="header">
+      <tr>
+        <th style="width: 7rem">Mã</th>
+        <th>Họ tên</th>
+        <th>Đơn vị</th>
+        <th style="width: 8rem">Loại</th>
+        <th style="width: 7rem">Cấp bậc</th>
+        <th style="width: 6rem">Giới tính</th>
+        <th style="width: 9rem">Trạng thái</th>
+        <th style="width: 8rem"></th>
+      </tr>
+    </ng-template>
+    <ng-template pTemplate="body" let-c>
+      <tr>
+        <td><span class="mono">{{ c.candidate_code }}</span></td>
+        <td class="fw-600">{{ c.full_name }}</td>
+        <td>{{ c.unit }}</td>
+        <td>
+          <p-tag
+            [value]="typeLabel(c.candidate_type)"
+            [severity]="c.candidate_type === 'officer' ? 'warn' : 'info'"
+          />
+        </td>
+        <td>{{ c.rank || '—' }}</td>
+        <td>{{ genderLabel(c.gender) }}</td>
+        <td>
+          <p-tag
+            [value]="statusLabel(c.status)"
+            [severity]="c.status === 'active' ? 'success' : 'secondary'"
+          />
+        </td>
+        <td class="text-right">
+          <p-button icon="pi pi-pencil" [text]="true" [rounded]="true" size="small" (onClick)="openEdit(c)" />
+          <p-button icon="pi pi-trash" [text]="true" [rounded]="true" size="small" severity="danger" (onClick)="remove(c)" />
+        </td>
+      </tr>
+    </ng-template>
+    <ng-template pTemplate="emptymessage">
+      <tr>
+        <td colspan="8" class="empty-cell">Không có thí sinh nào.</td>
+      </tr>
+    </ng-template>
+  </p-table>
+</div>
+
+<!-- Dialog tạo/sửa -->
+<p-dialog
+  [header]="editingId() ? 'Cập nhật thí sinh' : 'Thêm thí sinh'"
+  [(visible)]="dialogVisible"
+  [modal]="true"
+  [style]="{ width: '600px' }"
+  [draggable]="false"
+>
+  <form [formGroup]="form" class="grid-form">
+    <div class="field col-6">
+      <label>Mã thí sinh <span class="req">*</span></label>
+      <input pInputText formControlName="candidate_code" placeholder="VD: TS001" fluid />
+    </div>
+    <div class="field col-6">
+      <label>Loại <span class="req">*</span></label>
+      <p-select [options]="typeOptions" formControlName="candidate_type" optionLabel="label" optionValue="value" fluid />
+    </div>
+
+    <div class="field col-12">
+      <label>Họ và tên <span class="req">*</span></label>
+      <input pInputText formControlName="full_name" placeholder="Nguyễn Văn A" fluid />
+    </div>
+
+    <div class="field col-6">
+      <label>Đơn vị <span class="req">*</span></label>
+      <input pInputText formControlName="unit" placeholder="Đại đội 1, Tiểu đoàn 2..." fluid />
+    </div>
+    <div class="field col-3">
+      <label>Giới tính <span class="req">*</span></label>
+      <p-select [options]="genderOptions" formControlName="gender" optionLabel="label" optionValue="value" fluid />
+    </div>
+    <div class="field col-3">
+      <label>Tuổi</label>
+      <p-inputnumber formControlName="age" [min]="1" [max]="120" [showButtons]="false" fluid />
+    </div>
+
+    <div class="field col-6">
+      <label>Cấp bậc</label>
+      <input pInputText formControlName="rank" placeholder="Binh nhất, Thiếu uý..." fluid />
+    </div>
+
+    @if (form.controls.candidate_type.value === 'soldier') {
+      <div class="field col-6">
+        <label>Năm nhập ngũ</label>
+        <p-inputnumber formControlName="service_year" [useGrouping]="false" [min]="1900" [max]="2100" fluid />
+      </div>
+    } @else {
+      <div class="field col-6">
+        <label>Chức vụ</label>
+        <input pInputText formControlName="position_title" placeholder="Trung đội trưởng..." fluid />
+      </div>
+    }
+
+    @if (editingId()) {
+      <div class="field col-6">
+        <label>Trạng thái</label>
+        <p-select [options]="statusOptions" formControlName="status" optionLabel="label" optionValue="value" fluid />
+      </div>
+    }
+  </form>
+
+  <ng-template pTemplate="footer">
+    <p-button label="Huỷ" severity="secondary" [text]="true" (onClick)="dialogVisible.set(false)" />
+    <p-button label="Lưu" icon="pi pi-check" [loading]="saving()" (onClick)="save()" />
+  </ng-template>
+</p-dialog>
+
+<!-- Dialog import -->
+<app-import-dialog [(visible)]="importVisible" (imported)="onImported()" />

@@ -1,0 +1,123 @@
+<div class="layout" [class.sidebar-collapsed]="sidebarCollapsed()">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <i class="pi pi-shield brand-icon"></i>
+      @if (!sidebarCollapsed()) {
+        <span class="brand-text">Chấm Điều Lệnh</span>
+      }
+    </div>
+
+    <nav class="sidebar-nav">
+      @for (item of navItems; track item.route) {
+        <a
+          [routerLink]="item.route"
+          routerLinkActive="active"
+          class="nav-link"
+          [pTooltip]="sidebarCollapsed() ? item.label : ''"
+          tooltipPosition="right"
+        >
+          <i [class]="item.icon"></i>
+          @if (!sidebarCollapsed()) {
+            <span>{{ item.label }}</span>
+          }
+        </a>
+      }
+    </nav>
+  </aside>
+
+  <!-- Main -->
+  <div class="main">
+    <header class="topbar">
+      <p-button
+        [icon]="sidebarCollapsed() ? 'pi pi-bars' : 'pi pi-bars'"
+        [text]="true"
+        severity="secondary"
+        (onClick)="toggleSidebar()"
+        ariaLabel="Thu gọn menu"
+      />
+
+      <div class="topbar-spacer"></div>
+
+      <button class="user-chip" (click)="userMenuRef.toggle($event)">
+        <p-avatar [label]="userInitial" shape="circle" styleClass="user-avatar" />
+        <span class="user-meta">
+          <span class="user-name">{{ auth.username() }}</span>
+          <p-badge
+            [value]="auth.isAdmin() ? 'Quản trị' : 'Vận hành'"
+            [severity]="auth.isAdmin() ? 'danger' : 'info'"
+          />
+        </span>
+        <i class="pi pi-angle-down"></i>
+      </button>
+      <p-menu #userMenuRef [model]="userMenu" [popup]="true" />
+    </header>
+
+    <main class="content content-scroll">
+      <router-outlet />
+    </main>
+  </div>
+</div>
+
+<!-- Dialog đổi mật khẩu -->
+<p-dialog
+  header="Đổi mật khẩu"
+  [(visible)]="pwdDialogVisible"
+  [modal]="true"
+  [style]="{ width: '420px' }"
+  [draggable]="false"
+>
+  <form [formGroup]="pwdForm" class="pwd-form" (ngSubmit)="savePassword()">
+    <div class="field">
+      <label for="cur">Mật khẩu hiện tại</label>
+      <p-password
+        inputId="cur"
+        formControlName="current_password"
+        [feedback]="false"
+        [toggleMask]="true"
+        fluid
+      />
+    </div>
+    <div class="field">
+      <label for="new">Mật khẩu mới</label>
+      <p-password
+        inputId="new"
+        formControlName="new_password"
+        [toggleMask]="true"
+        promptLabel="Nhập mật khẩu"
+        weakLabel="Yếu"
+        mediumLabel="Trung bình"
+        strongLabel="Mạnh"
+        fluid
+      />
+      @if (pwdForm.controls.new_password.touched && pwdForm.controls.new_password.errors?.['minlength']) {
+        <small class="p-error">Tối thiểu 6 ký tự.</small>
+      }
+    </div>
+    <div class="field">
+      <label for="confirm">Xác nhận mật khẩu mới</label>
+      <p-password
+        inputId="confirm"
+        formControlName="confirm_password"
+        [feedback]="false"
+        [toggleMask]="true"
+        fluid
+      />
+    </div>
+  </form>
+
+  <ng-template pTemplate="footer">
+    <p-button
+      label="Huỷ"
+      severity="secondary"
+      [text]="true"
+      (onClick)="pwdDialogVisible.set(false)"
+    />
+    <p-button
+      label="Lưu"
+      icon="pi pi-check"
+      [loading]="pwdSaving()"
+      (onClick)="savePassword()"
+    />
+  </ng-template>
+</p-dialog>

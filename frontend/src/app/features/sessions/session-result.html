@@ -1,0 +1,144 @@
+<div class="page-header">
+  <div class="title-row">
+    <p-button icon="pi pi-arrow-left" [text]="true" [rounded]="true" (onClick)="back()" />
+    <div>
+      <h1 class="page-title">Kết quả phiên chấm</h1>
+      <p class="page-subtitle">Chi tiết điểm và các lỗi đã ghi nhận</p>
+    </div>
+  </div>
+</div>
+
+@if (loading()) {
+  <div class="loading-box">
+    <p-progressspinner strokeWidth="4" [style]="{ width: '48px', height: '48px' }" />
+  </div>
+} @else if (data(); as d) {
+  <div class="result-grid">
+    <!-- Thông tin phiên -->
+    <p-card styleClass="info-card">
+      <ng-template pTemplate="header">
+        <div class="block-head"><span class="block-title"><i class="pi pi-id-card"></i> Thông tin</span></div>
+      </ng-template>
+      <div class="info-list">
+        <div class="info-row"><span class="lbl">Thí sinh</span><span class="val fw-700">{{ d.session.candidate_name || '—' }}</span></div>
+        <div class="info-row"><span class="lbl">Mã thí sinh</span><span class="val mono">{{ d.session.candidate_code }}</span></div>
+        <div class="info-row"><span class="lbl">Chế độ</span><span class="val">{{ modeLabel(d.session.practice_mode) }}</span></div>
+        <div class="info-row"><span class="lbl">Động tác</span><span class="val">{{ marchLabel(d.session.march_type) }}</span></div>
+        <div class="info-row"><span class="lbl">Nghiêm ngặt</span><span class="val">{{ strictLabel(d.session.strictness) }}</span></div>
+        <div class="info-row">
+          <span class="lbl">Trạng thái</span>
+          <span class="val"><p-tag [value]="statusLabel(d.session.status)" [severity]="statusSeverity(d.session.status)" /></span>
+        </div>
+        <div class="info-row"><span class="lbl">Bắt đầu</span><span class="val">{{ d.session.started_at | date: 'dd/MM/yyyy HH:mm:ss' }}</span></div>
+        <div class="info-row"><span class="lbl">Kết thúc</span><span class="val">{{ d.session.ended_at ? (d.session.ended_at | date: 'dd/MM/yyyy HH:mm:ss') : '—' }}</span></div>
+      </div>
+    </p-card>
+
+    <!-- Điểm -->
+    <p-card styleClass="score-result-card">
+      <ng-template pTemplate="header">
+        <div class="block-head"><span class="block-title"><i class="pi pi-star"></i> Kết quả điểm</span></div>
+      </ng-template>
+      @if (score() != null) {
+        <div class="score-box">
+          <p-knob
+            [ngModel]="score()!"
+            [readonly]="true"
+            [min]="0"
+            [max]="100"
+            [size]="170"
+            valueTemplate="{value}"
+            [valueColor]="(d.score?.is_failed) ? '#ef4444' : '#2563eb'"
+          />
+          <div class="score-tags">
+            @if (d.score?.is_failed) {
+              <p-tag value="KHÔNG ĐẠT" severity="danger" />
+            } @else {
+              <p-tag [value]="'Đạt'" [severity]="scoreSev()" />
+            }
+            <small class="text-muted">Tổng trừ {{ totalDeducted() | number: '1.0-2' }} điểm · sửa {{ d.score?.modified_times }} lần</small>
+          </div>
+        </div>
+      } @else {
+        <div class="no-score">
+          <i class="pi pi-info-circle"></i>
+          <span>Phiên luyện tập — không tính điểm.</span>
+        </div>
+      }
+    </p-card>
+  </div>
+
+  <!-- Lỗi cục bộ -->
+  <p-card styleClass="mt-card">
+    <ng-template pTemplate="header">
+      <div class="block-head">
+        <span class="block-title"><i class="pi pi-cog"></i> Lỗi cục bộ ({{ d.local_errors.length }})</span>
+      </div>
+    </ng-template>
+    <p-table [value]="d.local_errors" styleClass="p-datatable-sm">
+      <ng-template pTemplate="header">
+        <tr>
+          <th>Nhóm</th>
+          <th>Chi tiết</th>
+          <th style="width: 7rem" class="text-right">Điểm trừ</th>
+          <th style="width: 9rem">Thời điểm</th>
+          <th style="width: 8rem">Minh chứng</th>
+        </tr>
+      </ng-template>
+      <ng-template pTemplate="body" let-e>
+        <tr>
+          <td class="fw-600">{{ e.category }}</td>
+          <td>{{ e.detail || '—' }}</td>
+          <td class="text-right err-ded">-{{ e.deduction | number: '1.0-2' }}</td>
+          <td>{{ e.detected_at | date: 'HH:mm:ss' }}</td>
+          <td>
+            @if (e.has_snapshot) { <p-tag value="Ảnh" severity="info" icon="pi pi-image" /> }
+            @if (e.has_video) { <p-tag value="Video" severity="warn" icon="pi pi-video" /> }
+            @if (!e.has_snapshot && !e.has_video) { <span class="text-muted">—</span> }
+          </td>
+        </tr>
+      </ng-template>
+      <ng-template pTemplate="emptymessage">
+        <tr><td colspan="5" class="empty-cell">Không có lỗi cục bộ.</td></tr>
+      </ng-template>
+    </p-table>
+  </p-card>
+
+  <!-- Lỗi tổng thể -->
+  <p-card styleClass="mt-card">
+    <ng-template pTemplate="header">
+      <div class="block-head">
+        <span class="block-title"><i class="pi pi-globe"></i> Lỗi tổng thể ({{ d.global_errors.length }})</span>
+      </div>
+    </ng-template>
+    <p-table [value]="d.global_errors" styleClass="p-datatable-sm">
+      <ng-template pTemplate="header">
+        <tr>
+          <th>Nhóm</th>
+          <th>Chi tiết</th>
+          <th style="width: 7rem" class="text-right">Điểm trừ</th>
+          <th style="width: 9rem">Thời điểm</th>
+          <th style="width: 8rem">Minh chứng</th>
+        </tr>
+      </ng-template>
+      <ng-template pTemplate="body" let-e>
+        <tr>
+          <td class="fw-600">{{ e.category }}</td>
+          <td>{{ e.detail || '—' }}</td>
+          <td class="text-right err-ded">-{{ e.deduction | number: '1.0-2' }}</td>
+          <td>{{ e.detected_at | date: 'HH:mm:ss' }}</td>
+          <td>
+            @if (e.has_snapshot) { <p-tag value="Ảnh" severity="info" icon="pi pi-image" /> }
+            @if (e.has_video) { <p-tag value="Video" severity="warn" icon="pi pi-video" /> }
+            @if (!e.has_snapshot && !e.has_video) { <span class="text-muted">—</span> }
+          </td>
+        </tr>
+      </ng-template>
+      <ng-template pTemplate="emptymessage">
+        <tr><td colspan="5" class="empty-cell">Không có lỗi tổng thể.</td></tr>
+      </ng-template>
+    </p-table>
+  </p-card>
+} @else {
+  <div class="card empty-cell">Không tìm thấy phiên chấm.</div>
+}

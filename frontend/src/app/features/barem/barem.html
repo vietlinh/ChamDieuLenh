@@ -1,0 +1,118 @@
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Barem tiêu chí chấm điểm</h1>
+    <p class="page-subtitle">Danh mục tiêu chí và trọng số trừ điểm theo điều lệnh</p>
+  </div>
+  <p-button label="Thêm tiêu chí" icon="pi pi-plus" (onClick)="openCreate()" />
+</div>
+
+<div class="card">
+  <div class="filter-bar">
+    <p-select
+      [options]="phaseFilterOptions"
+      [ngModel]="filterPhase()"
+      (ngModelChange)="onFilterPhase($event)"
+      optionLabel="label"
+      optionValue="value"
+      placeholder="Giai đoạn"
+      styleClass="filter-select"
+    />
+    <p-select
+      [options]="marchFilterOptions"
+      [ngModel]="filterMarch()"
+      (ngModelChange)="onFilterMarch($event)"
+      optionLabel="label"
+      optionValue="value"
+      placeholder="Động tác"
+      styleClass="filter-select"
+    />
+    <div class="active-toggle">
+      <p-toggleswitch [ngModel]="activeOnly()" (ngModelChange)="onToggleActive($event)" inputId="activeOnly" />
+      <label for="activeOnly">Chỉ hiện đang dùng</label>
+    </div>
+    <div class="spacer"></div>
+    <p-tag [value]="'Tổng trọng số: ' + (totalWeight() | number: '1.0-2')" severity="info" />
+  </div>
+
+  <p-table [value]="items()" [loading]="loading()" styleClass="p-datatable-sm" [rowHover]="true" [paginator]="items().length > 15" [rows]="15">
+    <ng-template pTemplate="header">
+      <tr>
+        <th style="width: 9rem">Động tác</th>
+        <th>Nội dung tiêu chí</th>
+        <th style="width: 8rem">Nhóm</th>
+        <th style="width: 7rem">Giai đoạn</th>
+        <th style="width: 8rem">Áp dụng</th>
+        <th style="width: 6rem" class="text-right">Trọng số</th>
+        <th style="width: 6rem">Dùng</th>
+        <th style="width: 7rem"></th>
+      </tr>
+    </ng-template>
+    <ng-template pTemplate="body" let-c>
+      <tr>
+        <td class="fw-600">{{ c.action }}</td>
+        <td>{{ c.content }}</td>
+        <td>{{ c.category }}</td>
+        <td>
+          <p-tag [value]="c.phase === 'local' ? 'Cục bộ' : 'Tổng thể'" [severity]="c.phase === 'local' ? 'info' : 'warn'" />
+        </td>
+        <td>{{ marchLabel(c.march_type) }}</td>
+        <td class="text-right fw-600">{{ c.weight | number: '1.0-2' }}</td>
+        <td>
+          <p-tag [value]="c.is_active ? 'Có' : 'Không'" [severity]="c.is_active ? 'success' : 'secondary'" />
+        </td>
+        <td class="text-right">
+          <p-button icon="pi pi-pencil" [text]="true" [rounded]="true" size="small" (onClick)="openEdit(c)" />
+          <p-button icon="pi pi-trash" [text]="true" [rounded]="true" size="small" severity="danger" (onClick)="remove(c)" />
+        </td>
+      </tr>
+    </ng-template>
+    <ng-template pTemplate="emptymessage">
+      <tr><td colspan="8" class="empty-cell">Không có tiêu chí nào.</td></tr>
+    </ng-template>
+  </p-table>
+</div>
+
+<!-- Dialog -->
+<p-dialog
+  [header]="editingId() ? 'Cập nhật tiêu chí' : 'Thêm tiêu chí'"
+  [(visible)]="dialogVisible"
+  [modal]="true"
+  [style]="{ width: '620px' }"
+  [draggable]="false"
+>
+  <form [formGroup]="form" class="grid-form">
+    <div class="field col-12">
+      <label>Nội dung tiêu chí <span class="req">*</span></label>
+      <textarea pTextarea formControlName="content" rows="2" placeholder="Mô tả tiêu chí cần đánh giá" fluid></textarea>
+    </div>
+    <div class="field col-6">
+      <label>Tên động tác <span class="req">*</span></label>
+      <input pInputText formControlName="action" placeholder="VD: Đứng nghiêm" fluid />
+    </div>
+    <div class="field col-6">
+      <label>Nhóm <span class="req">*</span></label>
+      <input pInputText formControlName="category" placeholder="VD: Tư thế tay" fluid />
+    </div>
+    <div class="field col-6">
+      <label>Trọng số (điểm trừ tối đa) <span class="req">*</span></label>
+      <p-inputnumber formControlName="weight" [min]="0.01" [max]="100" [minFractionDigits]="0" [maxFractionDigits]="2" fluid />
+    </div>
+    <div class="field col-6">
+      <label>Giai đoạn <span class="req">*</span></label>
+      <p-select [options]="phaseOptions" formControlName="phase" optionLabel="label" optionValue="value" fluid />
+    </div>
+    <div class="field col-12">
+      <label>Áp dụng cho động tác</label>
+      <p-selectbutton [options]="marchTypeOptions" formControlName="march_type" optionLabel="label" optionValue="value" />
+    </div>
+    <div class="field col-12 inline-field">
+      <p-toggleswitch formControlName="is_active" inputId="isActive" />
+      <label for="isActive">Đang sử dụng</label>
+    </div>
+  </form>
+
+  <ng-template pTemplate="footer">
+    <p-button label="Huỷ" severity="secondary" [text]="true" (onClick)="dialogVisible.set(false)" />
+    <p-button label="Lưu" icon="pi pi-check" [loading]="saving()" (onClick)="save()" />
+  </ng-template>
+</p-dialog>

@@ -1,0 +1,84 @@
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Tổng quan</h1>
+    <p class="page-subtitle">Thống kê nhanh hệ thống chấm điều lệnh</p>
+  </div>
+  <p-button label="Bắt đầu chấm điểm" icon="pi pi-video" (onClick)="goScoring()" />
+</div>
+
+<!-- Thẻ thống kê -->
+<div class="stats-grid">
+  @for (stat of [
+    { label: 'Thí sinh', value: totalCandidates(), icon: 'pi pi-users', color: 'blue' },
+    { label: 'Đang chấm', value: runningCount(), icon: 'pi pi-spinner', color: 'cyan' },
+    { label: 'Hoàn thành', value: completedCount(), icon: 'pi pi-check-circle', color: 'green' },
+    { label: 'Không đạt', value: failedCount(), icon: 'pi pi-times-circle', color: 'red' }
+  ]; track stat.label) {
+    <div class="stat-card" [attr.data-color]="stat.color">
+      <div class="stat-icon"><i [class]="stat.icon"></i></div>
+      <div class="stat-body">
+        @if (loading()) {
+          <p-skeleton width="3rem" height="1.8rem" />
+        } @else {
+          <div class="stat-value">{{ stat.value }}</div>
+        }
+        <div class="stat-label">{{ stat.label }}</div>
+      </div>
+    </div>
+  }
+</div>
+
+<!-- Phiên gần đây -->
+<p-card styleClass="mt-3">
+  <ng-template pTemplate="header">
+    <div class="card-head">
+      <span class="card-title"><i class="pi pi-history"></i> Phiên chấm gần đây</span>
+    </div>
+  </ng-template>
+
+  <p-table
+    [value]="recentSessions()"
+    [loading]="loading()"
+    styleClass="p-datatable-sm"
+    [rowHover]="true"
+  >
+    <ng-template pTemplate="header">
+      <tr>
+        <th>Mã / Thí sinh</th>
+        <th>Động tác</th>
+        <th>Trạng thái</th>
+        <th class="text-right">Điểm</th>
+        <th>Thời gian</th>
+        <th></th>
+      </tr>
+    </ng-template>
+    <ng-template pTemplate="body" let-s>
+      <tr>
+        <td>
+          <div class="cand-cell">
+            <span class="cand-name">{{ s.candidate_name || '—' }}</span>
+            <span class="cand-code">{{ s.candidate_code }}</span>
+          </div>
+        </td>
+        <td>{{ marchLabel(s.march_type) }}</td>
+        <td><p-tag [value]="statusLabel(s.status)" [severity]="statusSeverity(s.status)" /></td>
+        <td class="text-right">
+          @if (s.score != null) {
+            <p-tag [value]="(s.score | number: '1.0-1') ?? ''" [severity]="scoreSeverity(s.score)" />
+          } @else {
+            <span class="text-muted">—</span>
+          }
+        </td>
+        <td>{{ s.started_at | date: 'dd/MM/yyyy HH:mm' }}</td>
+        <td class="text-right">
+          <p-button icon="pi pi-eye" [text]="true" [rounded]="true" size="small" (onClick)="openResult(s)" />
+        </td>
+      </tr>
+    </ng-template>
+    <ng-template pTemplate="emptymessage">
+      <tr>
+        <td colspan="6" class="empty-cell">Chưa có phiên chấm nào.</td>
+      </tr>
+    </ng-template>
+  </p-table>
+</p-card>

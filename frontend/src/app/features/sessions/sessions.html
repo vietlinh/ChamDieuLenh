@@ -1,0 +1,68 @@
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Lịch sử phiên chấm</h1>
+    <p class="page-subtitle">Tổng hợp các phiên chấm điều lệnh đã thực hiện</p>
+  </div>
+  <p-select
+    [options]="statusOptions"
+    [(ngModel)]="statusFilter"
+    (ngModelChange)="load()"
+    optionLabel="label"
+    optionValue="value"
+    placeholder="Lọc trạng thái"
+    styleClass="status-filter"
+  />
+</div>
+
+<div class="card">
+  <p-table
+    [value]="items()"
+    [loading]="loading()"
+    styleClass="p-datatable-sm"
+    [rowHover]="true"
+    [paginator]="items().length > 15"
+    [rows]="15"
+  >
+    <ng-template pTemplate="header">
+      <tr>
+        <th style="width: 4rem">#</th>
+        <th>Thí sinh</th>
+        <th style="width: 9rem">Chế độ</th>
+        <th style="width: 8rem">Động tác</th>
+        <th style="width: 9rem">Trạng thái</th>
+        <th style="width: 6rem" class="text-right">Điểm</th>
+        <th style="width: 11rem">Bắt đầu</th>
+        <th style="width: 7rem"></th>
+      </tr>
+    </ng-template>
+    <ng-template pTemplate="body" let-s>
+      <tr class="cursor-pointer" (click)="openResult(s)">
+        <td>{{ s.id }}</td>
+        <td>
+          <div class="cand-cell">
+            <span class="fw-600">{{ s.candidate_name || '—' }}</span>
+            <span class="cand-code">{{ s.candidate_code }}</span>
+          </div>
+        </td>
+        <td>{{ modeLabel(s.practice_mode) }}</td>
+        <td>{{ marchLabel(s.march_type) }}</td>
+        <td><p-tag [value]="statusLabel(s.status)" [severity]="statusSeverity(s.status)" /></td>
+        <td class="text-right">
+          @if (s.score != null) {
+            <p-tag [value]="(s.score | number: '1.0-1') ?? ''" [severity]="scoreSeverity(s.score)" />
+          } @else {
+            <span class="text-muted">—</span>
+          }
+        </td>
+        <td>{{ s.started_at | date: 'dd/MM/yyyy HH:mm' }}</td>
+        <td class="text-right" (click)="$event.stopPropagation()">
+          <p-button icon="pi pi-eye" [text]="true" [rounded]="true" size="small" (onClick)="openResult(s)" />
+          <p-button icon="pi pi-trash" [text]="true" [rounded]="true" size="small" severity="danger" (onClick)="remove(s, $event)" />
+        </td>
+      </tr>
+    </ng-template>
+    <ng-template pTemplate="emptymessage">
+      <tr><td colspan="8" class="empty-cell">Chưa có phiên chấm nào.</td></tr>
+    </ng-template>
+  </p-table>
+</div>

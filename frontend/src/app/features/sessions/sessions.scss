@@ -1,0 +1,37 @@
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+  flex-wrap: wrap;
+}
+
+:host ::ng-deep .status-filter {
+  min-width: 200px;
+}
+
+.cand-cell {
+  display: flex;
+  flex-direction: column;
+}
+
+.cand-code {
+  font-size: 0.8rem;
+  color: var(--p-text-muted-color);
+}
+
+.fw-600 {
+  font-weight: 600;
+}
+
+.text-right {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.empty-cell {
+  text-align: center;
+  padding: 2rem;
+  color: var(--p-text-muted-color);
+}

@@ -1,0 +1,599 @@
+{
+  "info": {
+    "name": "Chấm Điều Lệnh API",
+    "description": "Hệ thống chấm điểm tự động các động tác điều lệnh quân sự - ĐHBK Hà Nội",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "chamdieulenh-v1"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": ["{{base_url}}"],
+              "path": ["health"]
+            },
+            "description": "Kiểm tra trạng thái server"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Đăng ký tài khoản",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/register",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "register"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin01\",\n  \"password\": \"secret123\",\n  \"role\": \"admin\",\n  \"person\": {\n    \"full_name\": \"Nguyễn Văn A\",\n    \"gender\": \"male\",\n    \"age\": 30,\n    \"rank\": \"Thiếu tá\",\n    \"insignia\": \"QD001\"\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Tạo tài khoản mới (role: operator | admin)"
+          },
+          "response": []
+        },
+        {
+          "name": "Đăng nhập",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var json = pm.response.json();",
+                  "if (json.access_token) {",
+                  "  pm.collectionVariables.set('token', json.access_token);",
+                  "  console.log('Token saved:', json.access_token.substring(0, 30) + '...');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/login",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "login"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin01\",\n  \"password\": \"secret123\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Đăng nhập - tự động lưu token vào biến {{token}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Đăng xuất",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/logout",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "logout"]
+            },
+            "description": "Hủy token hiện tại (blacklist)"
+          },
+          "response": []
+        },
+        {
+          "name": "Đổi mật khẩu",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/change-password",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "change-password"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_password\": \"secret123\",\n  \"new_password\": \"newSecret456\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Đổi mật khẩu cho tài khoản đang đăng nhập"
+          },
+          "response": []
+        },
+        {
+          "name": "Reset mật khẩu",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/reset-password",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "reset-password"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin01\",\n  \"new_password\": \"resetPass789\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Reset mật khẩu bởi admin (không cần mật khẩu cũ)"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Candidates - Thí sinh",
+      "item": [
+        {
+          "name": "Danh sách thí sinh",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/candidates?skip=0&limit=50",
+              "host": ["{{base_url}}"],
+              "path": ["api", "candidates"],
+              "query": [
+                { "key": "search", "value": "", "disabled": true, "description": "Tìm kiếm theo tên/mã số" },
+                { "key": "skip", "value": "0" },
+                { "key": "limit", "value": "50" }
+              ]
+            },
+            "description": "Lấy danh sách thí sinh, có thể tìm kiếm và phân trang"
+          },
+          "response": []
+        },
+        {
+          "name": "Tạo thí sinh mới",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/candidates",
+              "host": ["{{base_url}}"],
+              "path": ["api", "candidates"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"candidate_code\": \"TS001\",\n  \"unit\": \"Trung đoàn 123\",\n  \"candidate_type\": \"soldier\",\n  \"person\": {\n    \"full_name\": \"Trần Văn B\",\n    \"gender\": \"male\",\n    \"age\": 22,\n    \"rank\": \"Binh nhất\",\n    \"insignia\": null\n  },\n  \"soldier\": {\n    \"service_year\": 2\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Tạo thí sinh (soldier hoặc officer). Nếu soldier thì truyền thêm trường soldier{}, nếu officer thì truyền officer{}"
+          },
+          "response": []
+        },
+        {
+          "name": "Tạo thí sinh (Sĩ quan)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/candidates",
+              "host": ["{{base_url}}"],
+              "path": ["api", "candidates"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"candidate_code\": \"SQ002\",\n  \"unit\": \"Sư đoàn 5\",\n  \"candidate_type\": \"officer\",\n  \"person\": {\n    \"full_name\": \"Lê Văn C\",\n    \"gender\": \"male\",\n    \"age\": 35,\n    \"rank\": \"Đại úy\",\n    \"insignia\": \"SQ-0042\"\n  },\n  \"officer\": {\n    \"position_title\": \"Tiểu đoàn trưởng\"\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Ví dụ tạo thí sinh loại sĩ quan"
+          },
+          "response": []
+        },
+        {
+          "name": "Cập nhật thí sinh",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/candidates/1",
+              "host": ["{{base_url}}"],
+              "path": ["api", "candidates", "1"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"unit\": \"Lữ đoàn 456\",\n  \"status\": \"active\",\n  \"person\": {\n    \"full_name\": \"Trần Văn B (updated)\",\n    \"gender\": \"male\",\n    \"age\": 23,\n    \"rank\": \"Binh nhì\"\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Cập nhật thông tin thí sinh theo ID. status: active | inactive"
+          },
+          "response": []
+        },
+        {
+          "name": "Xóa thí sinh",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/candidates/1",
+              "host": ["{{base_url}}"],
+              "path": ["api", "candidates", "1"]
+            },
+            "description": "Xóa thí sinh theo ID"
+          },
+          "response": []
+        },
+        {
+          "name": "Import Excel - Preview",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/candidates/import",
+              "host": ["{{base_url}}"],
+              "path": ["api", "candidates", "import"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "",
+                  "description": "File Excel (.xlsx hoặc .xls) danh sách thí sinh"
+                }
+              ]
+            },
+            "description": "Upload file Excel để xem trước dữ liệu trước khi import. Trả về danh sách rows và lỗi nếu có."
+          },
+          "response": []
+        },
+        {
+          "name": "Import Excel - Xác nhận",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/candidates/import/confirm",
+              "host": ["{{base_url}}"],
+              "path": ["api", "candidates", "import", "confirm"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rows\": [\n    {\n      \"row\": 1,\n      \"candidate_code\": \"TS010\",\n      \"full_name\": \"Nguyễn Thị D\",\n      \"unit\": \"Trung đoàn 1\",\n      \"candidate_type\": \"soldier\",\n      \"rank\": \"Binh nhất\",\n      \"gender\": \"female\",\n      \"error\": null\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Xác nhận import các dòng hợp lệ từ kết quả preview (chỉ import rows có error=null)"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Barem - Tiêu chí chấm điểm",
+      "item": [
+        {
+          "name": "Danh sách tiêu chí",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/barem/criteria?active_only=true",
+              "host": ["{{base_url}}"],
+              "path": ["api", "barem", "criteria"],
+              "query": [
+                { "key": "phase", "value": "local", "disabled": true, "description": "local | global" },
+                { "key": "march_type", "value": "march", "disabled": true, "description": "march | attention" },
+                { "key": "active_only", "value": "true" }
+              ]
+            },
+            "description": "Lấy danh sách tiêu chí. Lọc theo phase (local|global), march_type (march|attention), active_only"
+          },
+          "response": []
+        },
+        {
+          "name": "Tạo tiêu chí mới",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/barem/criteria",
+              "host": ["{{base_url}}"],
+              "path": ["api", "barem", "criteria"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Tư thế đứng nghiêm không đúng\",\n  \"action\": \"Đứng nghiêm\",\n  \"weight\": 5.0,\n  \"phase\": \"local\",\n  \"category\": \"Tư thế\",\n  \"march_type\": \"attention\",\n  \"is_active\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Tạo tiêu chí chấm điểm. phase: local|global. march_type: march|attention|both. weight > 0 và <= 100"
+          },
+          "response": []
+        },
+        {
+          "name": "Cập nhật tiêu chí",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/barem/criteria/1",
+              "host": ["{{base_url}}"],
+              "path": ["api", "barem", "criteria", "1"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Tư thế đứng nghiêm không đúng (sửa)\",\n  \"weight\": 7.5,\n  \"is_active\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Cập nhật tiêu chí theo ID (chỉ cần truyền các trường muốn sửa)"
+          },
+          "response": []
+        },
+        {
+          "name": "Xóa tiêu chí",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/barem/criteria/1",
+              "host": ["{{base_url}}"],
+              "path": ["api", "barem", "criteria", "1"]
+            },
+            "description": "Xóa tiêu chí theo ID"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Sessions - Buổi chấm",
+      "item": [
+        {
+          "name": "Tạo buổi chấm mới",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/sessions",
+              "host": ["{{base_url}}"],
+              "path": ["api", "sessions"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"candidate_id\": 1,\n  \"practice_mode\": \"exam\",\n  \"march_type\": \"march\",\n  \"strictness\": \"normal\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Tạo buổi chấm điểm mới. practice_mode: exam|practice. march_type: march|attention. strictness: easy|normal|strict"
+          },
+          "response": []
+        },
+        {
+          "name": "Danh sách buổi chấm",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/sessions?skip=0&limit=50",
+              "host": ["{{base_url}}"],
+              "path": ["api", "sessions"],
+              "query": [
+                { "key": "status", "value": "active", "disabled": true, "description": "Lọc theo trạng thái buổi chấm" },
+                { "key": "skip", "value": "0" },
+                { "key": "limit", "value": "50" }
+              ]
+            },
+            "description": "Lấy danh sách buổi chấm, có thể lọc theo status"
+          },
+          "response": []
+        },
+        {
+          "name": "Kết quả buổi chấm",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/sessions/1/result",
+              "host": ["{{base_url}}"],
+              "path": ["api", "sessions", "1", "result"]
+            },
+            "description": "Lấy kết quả chi tiết của buổi chấm: điểm số, lỗi local, lỗi global"
+          },
+          "response": []
+        },
+        {
+          "name": "Xóa buổi chấm",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/sessions/1",
+              "host": ["{{base_url}}"],
+              "path": ["api", "sessions", "1"]
+            },
+            "description": "Xóa buổi chấm theo ID"
+          },
+          "response": []
+        },
+        {
+          "name": "Ghi nhận lỗi trong buổi chấm",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/sessions/1/errors",
+              "host": ["{{base_url}}"],
+              "path": ["api", "sessions", "1", "errors"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"criterion_id\": 1,\n  \"phase\": \"local\",\n  \"category\": \"Tư thế\",\n  \"detail\": \"Không thẳng lưng khi đứng nghiêm\",\n  \"deduction\": 5.0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Ghi nhận một lỗi trong buổi chấm. phase: local|global. deduction >= 0"
+          },
+          "response": []
+        },
+        {
+          "name": "Trừ điểm",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/sessions/1/score/deduct",
+              "host": ["{{base_url}}"],
+              "path": ["api", "sessions", "1", "score", "deduct"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"error_record_id\": 1,\n  \"amount\": 5.0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Trừ điểm theo error_record_id. amount > 0"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Evidence - Bằng chứng",
+      "item": [
+        {
+          "name": "Upload ảnh snapshot",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/evidence/snapshot",
+              "host": ["{{base_url}}"],
+              "path": ["api", "evidence", "snapshot"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "error_record_id", "value": "1", "type": "text", "description": "ID bản ghi lỗi" },
+                { "key": "session_id", "value": "1", "type": "text", "description": "ID buổi chấm" },
+                { "key": "file", "type": "file", "src": "", "description": "File ảnh (JPG/PNG)" }
+              ]
+            },
+            "description": "Upload ảnh chụp màn hình làm bằng chứng cho lỗi đã ghi nhận"
+          },
+          "response": []
+        },
+        {
+          "name": "Upload video clip",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/evidence/video",
+              "host": ["{{base_url}}"],
+              "path": ["api", "evidence", "video"]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "error_record_id", "value": "1", "type": "text", "description": "ID bản ghi lỗi" },
+                { "key": "session_id", "value": "1", "type": "text", "description": "ID buổi chấm" },
+                { "key": "start_offset", "value": "10.5", "type": "text", "description": "Thời điểm bắt đầu (giây)" },
+                { "key": "end_offset", "value": "15.0", "type": "text", "description": "Thời điểm kết thúc (giây)" },
+                { "key": "file", "type": "file", "src": "", "description": "File video (MP4...)" }
+              ]
+            },
+            "description": "Upload video clip làm bằng chứng cho lỗi đã ghi nhận"
+          },
+          "response": []
+        },
+        {
+          "name": "Lấy thông tin bằng chứng",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/evidence/1",
+              "host": ["{{base_url}}"],
+              "path": ["api", "evidence", "1"]
+            },
+            "description": "Lấy thông tin bằng chứng theo ID"
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
