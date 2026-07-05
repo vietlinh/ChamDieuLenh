@@ -11,7 +11,7 @@
   @for (stat of [
     { label: 'Thí sinh', value: totalCandidates(), icon: 'pi pi-users', color: 'blue' },
     { label: 'Đang chấm', value: runningCount(), icon: 'pi pi-spinner', color: 'cyan' },
-    { label: 'Hoàn thành', value: completedCount(), icon: 'pi pi-check-circle', color: 'green' },
+    { label: 'Đạt', value: completedCount(), icon: 'pi pi-check-circle', color: 'green' },
     { label: 'Không đạt', value: failedCount(), icon: 'pi pi-times-circle', color: 'red' }
   ]; track stat.label) {
     <div class="stat-card" [attr.data-color]="stat.color">

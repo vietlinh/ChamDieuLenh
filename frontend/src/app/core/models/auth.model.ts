@@ -28,6 +28,8 @@ export interface ChangePasswordRequest {
 
 export interface ResetPasswordRequest {
   username: string;
+  /** Thông tin xác minh nội bộ: họ tên đã đăng ký của chủ tài khoản. */
+  full_name: string;
   new_password: string;
 }
 

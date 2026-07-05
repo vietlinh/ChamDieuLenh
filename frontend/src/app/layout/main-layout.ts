@@ -1,6 +1,6 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MenuItem, MessageService } from 'primeng/api';
 import { Menu } from 'primeng/menu';
 import { Avatar } from 'primeng/avatar';
@@ -9,12 +9,16 @@ import { Badge } from 'primeng/badge';
 import { Dialog } from 'primeng/dialog';
 import { Password } from 'primeng/password';
 import { Tooltip } from 'primeng/tooltip';
+import { Textarea } from 'primeng/textarea';
+import { Rating } from 'primeng/rating';
 import { AuthService } from '../core/services/auth.service';
+import { MiscService } from '../core/services/misc.service';
 
 interface NavItem {
   label: string;
   icon: string;
   route: string;
+  adminOnly?: boolean;
 }
 
 @Component({
@@ -24,6 +28,7 @@ interface NavItem {
     RouterLinkActive,
     RouterOutlet,
     ReactiveFormsModule,
+    FormsModule,
     Menu,
     Avatar,
     Button,
@@ -31,6 +36,8 @@ interface NavItem {
     Dialog,
     Password,
     Tooltip,
+    Textarea,
+    Rating,
   ],
   templateUrl: './main-layout.html',
   styleUrl: './main-layout.scss',
@@ -38,25 +45,43 @@ interface NavItem {
 export class MainLayout {
   private readonly fb = inject(FormBuilder);
   private readonly messages = inject(MessageService);
+  private readonly misc = inject(MiscService);
   readonly auth = inject(AuthService);
 
   readonly sidebarCollapsed = signal(false);
   readonly pwdDialogVisible = signal(false);
   readonly pwdSaving = signal(false);
 
-  readonly navItems: NavItem[] = [
+  // Phản hồi người dùng (UC-24)
+  readonly feedbackVisible = signal(false);
+  readonly feedbackSaving = signal(false);
+  feedbackContent = '';
+  feedbackRating: number | null = null;
+
+  private readonly allNavItems: NavItem[] = [
     { label: 'Tổng quan', icon: 'pi pi-home', route: '/dashboard' },
     { label: 'Thí sinh', icon: 'pi pi-users', route: '/candidates' },
     { label: 'Barem tiêu chí', icon: 'pi pi-sliders-h', route: '/barem' },
     { label: 'Chấm điểm', icon: 'pi pi-video', route: '/scoring' },
     { label: 'Lịch sử & Kết quả', icon: 'pi pi-history', route: '/sessions' },
+    { label: 'Âm thanh', icon: 'pi pi-volume-up', route: '/audio', adminOnly: true },
+    { label: 'Nhật ký & Xuất dữ liệu', icon: 'pi pi-database', route: '/logs', adminOnly: true },
   ];
+
+  readonly navItems = computed(() =>
+    this.allNavItems.filter((i) => !i.adminOnly || this.auth.isAdmin()),
+  );
 
   readonly userMenu: MenuItem[] = [
     {
       label: 'Đổi mật khẩu',
       icon: 'pi pi-key',
       command: () => this.openPwdDialog(),
+    },
+    {
+      label: 'Gửi phản hồi',
+      icon: 'pi pi-comment',
+      command: () => this.openFeedbackDialog(),
     },
     { separator: true },
     {
@@ -112,6 +137,37 @@ export class MainLayout {
         });
       },
       error: () => this.pwdSaving.set(false),
+    });
+  }
+
+  openFeedbackDialog(): void {
+    this.feedbackContent = '';
+    this.feedbackRating = null;
+    this.feedbackVisible.set(true);
+  }
+
+  sendFeedback(): void {
+    const content = this.feedbackContent.trim();
+    if (!content) {
+      this.messages.add({
+        severity: 'warn',
+        summary: 'Thiếu nội dung',
+        detail: 'Nhập nội dung phản hồi trước khi gửi.',
+      });
+      return;
+    }
+    this.feedbackSaving.set(true);
+    this.misc.submitFeedback({ content, rating: this.feedbackRating }).subscribe({
+      next: () => {
+        this.feedbackSaving.set(false);
+        this.feedbackVisible.set(false);
+        this.messages.add({
+          severity: 'success',
+          summary: 'Cảm ơn bạn!',
+          detail: 'Phản hồi đã được ghi nhận để cải tiến hệ thống.',
+        });
+      },
+      error: () => this.feedbackSaving.set(false),
     });
   }
 }

@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard } from './core/guards/auth.guard';
+import { adminGuard, authGuard, guestGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
   {
@@ -7,6 +7,18 @@ export const routes: Routes = [
     canActivate: [guestGuard],
     loadComponent: () =>
       import('./features/auth/login').then((m) => m.Login),
+  },
+  {
+    path: 'register',
+    canActivate: [guestGuard],
+    loadComponent: () =>
+      import('./features/auth/register').then((m) => m.Register),
+  },
+  {
+    path: 'reset-password',
+    canActivate: [guestGuard],
+    loadComponent: () =>
+      import('./features/auth/reset-password').then((m) => m.ResetPassword),
   },
   {
     path: '',
@@ -52,6 +64,19 @@ export const routes: Routes = [
           import('./features/sessions/session-result').then(
             (m) => m.SessionResult,
           ),
+      },
+      {
+        path: 'audio',
+        title: 'Quản lý âm thanh',
+        canActivate: [adminGuard],
+        loadComponent: () =>
+          import('./features/audio/audio-library').then((m) => m.AudioLibrary),
+      },
+      {
+        path: 'logs',
+        title: 'Nhật ký & Xuất dữ liệu',
+        canActivate: [adminGuard],
+        loadComponent: () => import('./features/logs/logs').then((m) => m.Logs),
       },
     ],
   },

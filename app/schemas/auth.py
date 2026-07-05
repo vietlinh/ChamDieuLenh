@@ -30,6 +30,8 @@ class ChangePasswordRequest(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     username: str
+    # Thông tin xác minh nội bộ: họ tên đã đăng ký của chủ tài khoản (UC-09.1).
+    full_name: str = Field(..., min_length=1, max_length=100)
     new_password: str = Field(..., min_length=6, max_length=100)
 
 

@@ -1,0 +1,35 @@
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.upload-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+
+  label {
+    font-weight: 600;
+    font-size: 0.88rem;
+  }
+}
+
+.empty-cell {
+  text-align: center;
+  color: var(--p-text-muted-color);
+  padding: 1.5rem;
+}
+
+.text-right {
+  text-align: right;
+}

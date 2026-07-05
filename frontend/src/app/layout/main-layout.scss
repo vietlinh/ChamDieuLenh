@@ -147,7 +147,8 @@
   background: var(--surface-ground);
 }
 
-.pwd-form {
+.pwd-form,
+.feedback-form {
   display: flex;
   flex-direction: column;
   gap: 1rem;

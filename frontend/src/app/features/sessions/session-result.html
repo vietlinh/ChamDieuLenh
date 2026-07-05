@@ -92,9 +92,15 @@
           <td class="text-right err-ded">-{{ e.deduction | number: '1.0-2' }}</td>
           <td>{{ e.detected_at | date: 'HH:mm:ss' }}</td>
           <td>
-            @if (e.has_snapshot) { <p-tag value="Ảnh" severity="info" icon="pi pi-image" /> }
-            @if (e.has_video) { <p-tag value="Video" severity="warn" icon="pi pi-video" /> }
-            @if (!e.has_snapshot && !e.has_video) { <span class="text-muted">—</span> }
+            @if (e.has_snapshot || e.has_video) {
+              <p-button
+                [label]="e.has_snapshot ? 'Xem ảnh' : 'Xem video'"
+                [icon]="e.has_snapshot ? 'pi pi-image' : 'pi pi-video'"
+                size="small"
+                [outlined]="true"
+                (onClick)="openEvidence(e)"
+              />
+            } @else { <span class="text-muted">—</span> }
           </td>
         </tr>
       </ng-template>
@@ -128,9 +134,15 @@
           <td class="text-right err-ded">-{{ e.deduction | number: '1.0-2' }}</td>
           <td>{{ e.detected_at | date: 'HH:mm:ss' }}</td>
           <td>
-            @if (e.has_snapshot) { <p-tag value="Ảnh" severity="info" icon="pi pi-image" /> }
-            @if (e.has_video) { <p-tag value="Video" severity="warn" icon="pi pi-video" /> }
-            @if (!e.has_snapshot && !e.has_video) { <span class="text-muted">—</span> }
+            @if (e.has_snapshot || e.has_video) {
+              <p-button
+                [label]="e.has_snapshot ? 'Xem ảnh' : 'Xem video'"
+                [icon]="e.has_snapshot ? 'pi pi-image' : 'pi pi-video'"
+                size="small"
+                [outlined]="true"
+                (onClick)="openEvidence(e)"
+              />
+            } @else { <span class="text-muted">—</span> }
           </td>
         </tr>
       </ng-template>
@@ -142,3 +154,25 @@
 } @else {
   <div class="card empty-cell">Không tìm thấy phiên chấm.</div>
 }
+
+<!-- Dialog xem minh chứng lỗi (UC-15) -->
+<p-dialog
+  [visible]="viewerVisible()"
+  (visibleChange)="!$event && closeViewer()"
+  [modal]="true"
+  [dismissableMask]="true"
+  [style]="{ width: 'min(90vw, 960px)' }"
+  [header]="viewerType() === 'image' ? 'Ảnh minh chứng lỗi' : 'Video minh chứng lỗi'"
+>
+  @if (viewerLoading()) {
+    <div class="loading-box">
+      <p-progressspinner strokeWidth="4" [style]="{ width: '40px', height: '40px' }" />
+    </div>
+  } @else if (viewerUrl(); as url) {
+    @if (viewerType() === 'image') {
+      <img [src]="url" alt="Ảnh minh chứng" class="evidence-media" />
+    } @else {
+      <video [src]="url" controls autoplay class="evidence-media"></video>
+    }
+  }
+</p-dialog>

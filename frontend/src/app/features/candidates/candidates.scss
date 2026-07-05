@@ -19,6 +19,26 @@
   margin-bottom: 1rem;
 }
 
+.search-history {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+
+  .history-label {
+    color: var(--p-text-muted-color);
+    font-size: 0.85rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+}
+
+:host ::ng-deep .history-chip {
+  cursor: pointer;
+}
+
 .mono {
   font-family: 'Cascadia Code', 'Consolas', monospace;
   font-size: 0.85rem;

@@ -35,6 +35,18 @@ export class SessionService {
     return this.http.delete<void>(`${this.base}/${sessionId}`);
   }
 
+  advancePhase(sessionId: number): Observable<SessionOut> {
+    return this.http.post<SessionOut>(`${this.base}/${sessionId}/phase/advance`, {});
+  }
+
+  complete(sessionId: number): Observable<SessionOut> {
+    return this.http.post<SessionOut>(`${this.base}/${sessionId}/complete`, {});
+  }
+
+  abort(sessionId: number): Observable<SessionOut> {
+    return this.http.post<SessionOut>(`${this.base}/${sessionId}/abort`, {});
+  }
+
   addError(sessionId: number, payload: ErrorRecordCreate): Observable<ErrorRecordOut> {
     return this.http.post<ErrorRecordOut>(`${this.base}/${sessionId}/errors`, payload);
   }

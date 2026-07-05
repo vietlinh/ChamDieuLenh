@@ -40,4 +40,14 @@ export class EvidenceService {
   get(evidenceId: number): Observable<EvidenceOut> {
     return this.http.get<EvidenceOut>(`${this.base}/${evidenceId}`);
   }
+
+  /** Tải ảnh minh chứng dạng blob (kèm token qua interceptor). */
+  fetchSnapshotFile(snapshotId: number): Observable<Blob> {
+    return this.http.get(`${this.base}/snapshot/${snapshotId}/file`, { responseType: 'blob' });
+  }
+
+  /** Tải video minh chứng dạng blob (kèm token qua interceptor). */
+  fetchVideoFile(videoId: number): Observable<Blob> {
+    return this.http.get(`${this.base}/video/${videoId}/file`, { responseType: 'blob' });
+  }
 }

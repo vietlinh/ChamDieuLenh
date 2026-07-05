@@ -9,7 +9,7 @@
     </div>
 
     <nav class="sidebar-nav">
-      @for (item of navItems; track item.route) {
+      @for (item of navItems(); track item.route) {
         <a
           [routerLink]="item.route"
           routerLinkActive="active"
@@ -118,6 +118,48 @@
       icon="pi pi-check"
       [loading]="pwdSaving()"
       (onClick)="savePassword()"
+    />
+  </ng-template>
+</p-dialog>
+
+<!-- Dialog gửi phản hồi (UC-24) -->
+<p-dialog
+  header="Gửi phản hồi về phần mềm"
+  [(visible)]="feedbackVisible"
+  [modal]="true"
+  [style]="{ width: 'min(92vw, 480px)' }"
+  [draggable]="false"
+>
+  <div class="feedback-form">
+    <div class="field">
+      <label>Mức độ hài lòng</label>
+      <p-rating [(ngModel)]="feedbackRating" />
+    </div>
+    <div class="field">
+      <label for="fb-content">Nội dung phản hồi</label>
+      <textarea
+        pTextarea
+        id="fb-content"
+        [(ngModel)]="feedbackContent"
+        rows="5"
+        placeholder="Nhận xét, góp ý hoặc báo lỗi về phần mềm…"
+        fluid
+      ></textarea>
+    </div>
+  </div>
+
+  <ng-template pTemplate="footer">
+    <p-button
+      label="Huỷ"
+      severity="secondary"
+      [text]="true"
+      (onClick)="feedbackVisible.set(false)"
+    />
+    <p-button
+      label="Gửi phản hồi"
+      icon="pi pi-send"
+      [loading]="feedbackSaving()"
+      (onClick)="sendFeedback()"
     />
   </ng-template>
 </p-dialog>

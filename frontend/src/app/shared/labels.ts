@@ -35,8 +35,9 @@ export const STRICTNESS_LABELS: Record<string, string> = {
 
 export const SESSION_STATUS_LABELS: Record<string, string> = {
   running: 'Đang chấm',
-  completed: 'Hoàn thành',
+  passed: 'Đạt',
   failed: 'Không đạt',
+  aborted: 'Đã hủy',
 };
 
 export const PHASE_LABELS: Record<string, string> = {
@@ -54,7 +55,7 @@ export type Severity =
 
 export function sessionStatusSeverity(status: string): Severity {
   switch (status) {
-    case 'completed':
+    case 'passed':
       return 'success';
     case 'failed':
       return 'danger';

@@ -73,6 +73,9 @@ def reset_password(db: Session, payload: ResetPasswordRequest) -> None:
     user = db.query(UserAccount).filter(UserAccount.username == payload.username).first()
     if not user:
         raise not_found("User")
+    registered_name = (user.person.full_name if user.person else "").strip().lower()
+    if registered_name != payload.full_name.strip().lower():
+        raise bad_request("Thông tin xác minh không khớp với dữ liệu đã đăng ký")
     user.password_hash = hash_password(payload.new_password)
     db.commit()
     _log(db, "WARNING", "AuthService", f"Password reset for user '{user.username}'", user_id=user.id)

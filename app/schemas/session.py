@@ -49,6 +49,8 @@ class ErrorRecordOut(BaseModel):
     detected_at: datetime
     has_snapshot: bool = False
     has_video: bool = False
+    snapshot_id: int | None = None
+    video_id: int | None = None
 
     class Config:
         from_attributes = True

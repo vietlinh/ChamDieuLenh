@@ -37,8 +37,9 @@ export class Sessions {
   readonly statusOptions = [
     { label: 'Tất cả trạng thái', value: null },
     { label: 'Đang chấm', value: 'running' },
-    { label: 'Hoàn thành', value: 'completed' },
+    { label: 'Đạt', value: 'passed' },
     { label: 'Không đạt', value: 'failed' },
+    { label: 'Đã hủy', value: 'aborted' },
   ];
 
   readonly statusSeverity = sessionStatusSeverity;

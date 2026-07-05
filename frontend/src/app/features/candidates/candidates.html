@@ -29,6 +29,29 @@
     </p-iconfield>
   </div>
 
+  @if (searchHistory().length > 0) {
+    <div class="search-history">
+      <span class="history-label"><i class="pi pi-history"></i> Đã tìm:</span>
+      @for (h of searchHistory(); track h.id) {
+        <p-chip
+          [label]="h.keyword"
+          [removable]="true"
+          (onRemove)="removeHistoryKeyword(h, $event)"
+          (click)="applyHistoryKeyword(h)"
+          styleClass="history-chip"
+        />
+      }
+      <p-button
+        label="Xóa lịch sử"
+        icon="pi pi-times"
+        size="small"
+        severity="secondary"
+        [text]="true"
+        (onClick)="clearSearchHistory()"
+      />
+    </div>
+  }
+
   <p-table
     [value]="items()"
     [lazy]="true"

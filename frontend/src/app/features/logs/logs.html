@@ -1,0 +1,100 @@
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Nhật ký & Xuất dữ liệu</h1>
+    <p class="page-subtitle">Log vận hành hệ thống, phản hồi người dùng và xuất dữ liệu ra Excel</p>
+  </div>
+  <div class="export-actions">
+    @for (opt of exportOptions; track opt.scope) {
+      <p-button
+        [label]="'Xuất ' + opt.label"
+        [icon]="opt.icon"
+        severity="secondary"
+        [outlined]="true"
+        [loading]="exporting() === opt.scope"
+        (onClick)="exportScope(opt.scope)"
+      />
+    }
+  </div>
+</div>
+
+<p-card styleClass="mb-card">
+  <ng-template pTemplate="header">
+    <div class="block-head">
+      <span class="block-title"><i class="pi pi-database"></i> Log vận hành</span>
+      <div class="log-filters">
+        <p-select
+          [options]="levelOptions"
+          [(ngModel)]="levelFilter"
+          (ngModelChange)="load()"
+          optionLabel="label"
+          optionValue="value"
+          placeholder="Mức log"
+        />
+        <input
+          pInputText
+          [(ngModel)]="sourceFilter"
+          (keyup.enter)="load()"
+          placeholder="Lọc theo nguồn (Enter)"
+        />
+      </div>
+    </div>
+  </ng-template>
+
+  <p-table [value]="logs()" [loading]="loading()" [paginator]="true" [rows]="25" styleClass="p-datatable-sm">
+    <ng-template pTemplate="header">
+      <tr>
+        <th style="width: 6rem">Mức</th>
+        <th style="width: 11rem">Nguồn</th>
+        <th>Nội dung</th>
+        <th style="width: 6rem">Phiên</th>
+        <th style="width: 6rem">Chế độ</th>
+        <th style="width: 11rem">Thời điểm</th>
+      </tr>
+    </ng-template>
+    <ng-template pTemplate="body" let-l>
+      <tr>
+        <td><p-tag [value]="l.level" [severity]="levelSeverity(l.level)" /></td>
+        <td class="fw-600">{{ l.source }}</td>
+        <td class="log-msg">{{ l.message }}</td>
+        <td>{{ l.session_id ?? '—' }}</td>
+        <td>{{ l.runtime_mode }}</td>
+        <td>{{ l.created_at | date: 'dd/MM/yyyy HH:mm:ss' }}</td>
+      </tr>
+    </ng-template>
+    <ng-template pTemplate="emptymessage">
+      <tr><td colspan="6" class="empty-cell">Chưa có log nào.</td></tr>
+    </ng-template>
+  </p-table>
+</p-card>
+
+<p-card>
+  <ng-template pTemplate="header">
+    <div class="block-head">
+      <span class="block-title"><i class="pi pi-comments"></i> Phản hồi người dùng ({{ feedbacks().length }})</span>
+    </div>
+  </ng-template>
+
+  <p-table [value]="feedbacks()" [loading]="feedbackLoading()" [paginator]="true" [rows]="10" styleClass="p-datatable-sm">
+    <ng-template pTemplate="header">
+      <tr>
+        <th style="width: 10rem">Người gửi</th>
+        <th>Nội dung</th>
+        <th style="width: 7rem">Đánh giá</th>
+        <th style="width: 7rem">Phiên bản</th>
+        <th style="width: 11rem">Thời điểm</th>
+      </tr>
+    </ng-template>
+    <ng-template pTemplate="body" let-f>
+      <tr>
+        <td class="fw-600">{{ f.username || ('#' + f.user_id) }}</td>
+        <td class="log-msg">{{ f.content }}</td>
+        <td>{{ f.rating != null ? f.rating + '/5 ★' : '—' }}</td>
+        <td>{{ f.software_version }}</td>
+        <td>{{ f.created_at | date: 'dd/MM/yyyy HH:mm' }}</td>
+      </tr>
+    </ng-template>
+    <ng-template pTemplate="emptymessage">
+      <tr><td colspan="5" class="empty-cell">Chưa có phản hồi nào.</td></tr>
+    </ng-template>
+  </p-table>
+</p-card>

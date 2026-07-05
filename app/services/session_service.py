@@ -55,6 +55,8 @@ def _error_out(e: ErrorRecord) -> ErrorRecordOut:
         detected_at=e.detected_at,
         has_snapshot=e.snapshot_evidence is not None,
         has_video=e.video_evidence is not None,
+        snapshot_id=e.snapshot_evidence.id if e.snapshot_evidence else None,
+        video_id=e.video_evidence.id if e.video_evidence else None,
     )
 
 
@@ -134,6 +136,55 @@ def delete_session(db: Session, session_id: int) -> None:
         raise not_found("Session")
     db.delete(session)
     db.commit()
+
+
+def advance_phase(db: Session, session_id: int) -> SessionOut:
+    session = db.query(ObservationSession).filter(ObservationSession.id == session_id).first()
+    if not session:
+        raise not_found("Session")
+    if session.status != "running":
+        raise bad_request("Session is not running")
+    if session.phase != "local":
+        raise bad_request("Session is not in local phase")
+
+    session.phase = "global"
+    db.commit()
+    _log(db, "INFO", "SessionService", f"Session {session_id} advanced to global phase", session_id, session.user_id)
+    return _session_out(_load_session(db, session_id))
+
+
+def complete_session(db: Session, session_id: int) -> SessionOut:
+    session = db.query(ObservationSession).filter(ObservationSession.id == session_id).first()
+    if not session:
+        raise not_found("Session")
+    if session.status != "running":
+        raise bad_request("Session is not running")
+
+    session.phase = "done"
+    session.ended_at = datetime.utcnow()
+    if session.practice_mode == "exam":
+        score = db.query(Score).filter(Score.session_id == session_id).first()
+        session.status = "failed" if score and score.is_failed else "passed"
+    else:
+        session.status = "passed"
+    db.commit()
+    _log(db, "INFO", "SessionService", f"Session {session_id} completed with status {session.status}", session_id, session.user_id)
+    return _session_out(_load_session(db, session_id))
+
+
+def abort_session(db: Session, session_id: int) -> SessionOut:
+    session = db.query(ObservationSession).filter(ObservationSession.id == session_id).first()
+    if not session:
+        raise not_found("Session")
+    if session.status != "running":
+        raise bad_request("Session is not running")
+
+    session.phase = "aborted"
+    session.status = "aborted"
+    session.ended_at = datetime.utcnow()
+    db.commit()
+    _log(db, "WARNING", "SessionService", f"Session {session_id} aborted", session_id, session.user_id)
+    return _session_out(_load_session(db, session_id))
 
 
 def add_error_record(db: Session, session_id: int, payload: ErrorRecordCreate) -> ErrorRecordOut:

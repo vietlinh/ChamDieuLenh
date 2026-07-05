@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import auth, barem, candidates, evidence, sessions
+from app.routers import audio, auth, barem, candidates, evidence, misc, sessions
 
 app = FastAPI(
     title="Chấm Điều Lệnh API",
@@ -24,6 +24,11 @@ app.include_router(candidates.router)
 app.include_router(barem.router)
 app.include_router(sessions.router)
 app.include_router(evidence.router)
+app.include_router(audio.router)
+app.include_router(misc.search_router)
+app.include_router(misc.feedback_router)
+app.include_router(misc.logs_router)
+app.include_router(misc.export_router)
 
 
 @app.get("/health", tags=["health"])

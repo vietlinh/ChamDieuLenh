@@ -1,0 +1,75 @@
+<div class="login-wrapper">
+  <div class="login-card">
+    <div class="login-brand">
+      <div class="login-logo">
+        <i class="pi pi-user-plus"></i>
+      </div>
+      <h1>Đăng ký tài khoản</h1>
+      <p>Tạo tài khoản người dùng vận hành hệ thống</p>
+    </div>
+
+    <form [formGroup]="form" (ngSubmit)="submit()" class="login-form">
+      @if (errorMsg()) {
+        <p-message severity="error" [text]="errorMsg()!" styleClass="w-full" />
+      }
+      @if (successMsg()) {
+        <p-message severity="success" [text]="successMsg()!" styleClass="w-full" />
+      }
+
+      <div class="field">
+        <label for="full_name">Họ và tên <span class="req">*</span></label>
+        <input pInputText id="full_name" formControlName="full_name" placeholder="Nhập họ tên" fluid />
+        @if (form.controls.full_name.touched && form.controls.full_name.invalid) {
+          <small class="p-error">Vui lòng nhập họ tên.</small>
+        }
+      </div>
+
+      <div class="field">
+        <label for="username">Tên đăng nhập <span class="req">*</span></label>
+        <input pInputText id="username" formControlName="username" placeholder="Tối thiểu 3 ký tự" autocomplete="username" fluid />
+        @if (form.controls.username.touched && form.controls.username.invalid) {
+          <small class="p-error">Tên đăng nhập tối thiểu 3 ký tự.</small>
+        }
+      </div>
+
+      <div class="field">
+        <label for="password">Mật khẩu <span class="req">*</span></label>
+        <p-password inputId="password" formControlName="password" placeholder="Tối thiểu 6 ký tự" [toggleMask]="true" autocomplete="new-password" fluid />
+        @if (form.controls.password.touched && form.controls.password.invalid) {
+          <small class="p-error">Mật khẩu tối thiểu 6 ký tự.</small>
+        }
+      </div>
+
+      <div class="field">
+        <label for="confirmPassword">Xác nhận mật khẩu <span class="req">*</span></label>
+        <p-password inputId="confirmPassword" formControlName="confirmPassword" placeholder="Nhập lại mật khẩu" [feedback]="false" [toggleMask]="true" autocomplete="new-password" fluid />
+      </div>
+
+      <div class="field">
+        <label>Giới tính</label>
+        <p-select [options]="genderOptions" formControlName="gender" optionLabel="label" optionValue="value" fluid />
+      </div>
+
+      <div class="field">
+        <label for="age">Tuổi</label>
+        <p-inputnumber inputId="age" formControlName="age" [min]="1" [max]="120" placeholder="Tuỳ chọn" fluid />
+      </div>
+
+      <div class="field">
+        <label for="rank">Cấp bậc</label>
+        <input pInputText id="rank" formControlName="rank" placeholder="Tuỳ chọn" fluid />
+      </div>
+
+      <div class="field">
+        <label for="insignia">Quân hàm</label>
+        <input pInputText id="insignia" formControlName="insignia" placeholder="Tuỳ chọn" fluid />
+      </div>
+
+      <p-button type="submit" label="Đăng ký" icon="pi pi-user-plus" [loading]="loading()" styleClass="w-full" />
+    </form>
+
+    <div class="login-footer">
+      <a routerLink="/login">Đã có tài khoản? Đăng nhập</a>
+    </div>
+  </div>
+</div>

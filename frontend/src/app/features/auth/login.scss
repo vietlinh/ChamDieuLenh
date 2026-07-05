@@ -71,6 +71,38 @@
   color: var(--p-red-500);
 }
 
+.req {
+  color: var(--p-red-500);
+}
+
+.login-links {
+  margin-top: 1.25rem;
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.88rem;
+
+  a {
+    color: var(--p-primary-600);
+    text-decoration: none;
+    font-weight: 600;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+.login-footer a {
+  color: var(--p-primary-600);
+  text-decoration: none;
+  font-weight: 600;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
 .login-footer {
   margin-top: 1.75rem;
   text-align: center;

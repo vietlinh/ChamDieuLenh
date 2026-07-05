@@ -19,7 +19,8 @@ def save_snapshot(db: Session, error_record_id: int, file: UploadFile, session_i
 
     dest_dir = Path(settings.DATA_DIR) / "snapshots" / str(session_id)
     dest_dir.mkdir(parents=True, exist_ok=True)
-    filename = f"{error_record_id}_{datetime.utcnow().strftime('%Y%m%d%H%M%S')}.jpg"
+    ext = Path(file.filename or "").suffix.lower() or ".jpg"
+    filename = f"{error_record_id}_{datetime.utcnow().strftime('%Y%m%d%H%M%S')}{ext}"
     dest_path = dest_dir / filename
 
     content = file.file.read()
@@ -55,7 +56,8 @@ def save_video(
 
     dest_dir = Path(settings.DATA_DIR) / "videos" / str(session_id)
     dest_dir.mkdir(parents=True, exist_ok=True)
-    filename = f"{error_record_id}_{datetime.utcnow().strftime('%Y%m%d%H%M%S')}.mp4"
+    ext = Path(file.filename or "").suffix.lower() or ".mp4"
+    filename = f"{error_record_id}_{datetime.utcnow().strftime('%Y%m%d%H%M%S')}{ext}"
     dest_path = dest_dir / filename
 
     content = file.file.read()
@@ -75,6 +77,26 @@ def save_video(
     db.commit()
     db.refresh(evidence)
     return evidence
+
+
+def get_snapshot_file(db: Session, snapshot_id: int) -> Path:
+    snapshot = db.query(SnapshotEvidence).filter(SnapshotEvidence.id == snapshot_id).first()
+    if not snapshot:
+        raise not_found("SnapshotEvidence")
+    path = Path(settings.DATA_DIR) / snapshot.image_path
+    if not path.is_file():
+        raise not_found("Snapshot file")
+    return path
+
+
+def get_video_file(db: Session, video_id: int) -> Path:
+    video = db.query(VideoEvidence).filter(VideoEvidence.id == video_id).first()
+    if not video:
+        raise not_found("VideoEvidence")
+    path = Path(settings.DATA_DIR) / video.video_path
+    if not path.is_file():
+        raise not_found("Video file")
+    return path
 
 
 def get_evidence_path(db: Session, evidence_id: int) -> dict:

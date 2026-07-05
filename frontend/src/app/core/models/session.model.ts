@@ -1,7 +1,7 @@
 export type PracticeMode = 'exam' | 'practice';
 export type SessionMarchType = 'march' | 'attention';
 export type Strictness = 'easy' | 'normal' | 'strict';
-export type SessionStatus = 'running' | 'completed' | 'failed';
+export type SessionStatus = 'running' | 'passed' | 'failed' | 'aborted';
 export type ErrorPhase = 'local' | 'global';
 
 export interface SessionCreate {
@@ -47,6 +47,8 @@ export interface ErrorRecordOut {
   detected_at: string;
   has_snapshot: boolean;
   has_video: boolean;
+  snapshot_id: number | null;
+  video_id: number | null;
 }
 
 export interface ScoreDeductRequest {

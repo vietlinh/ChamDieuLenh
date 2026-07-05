@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { DatePipe, DecimalPipe } from '@angular/common';
+import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { TableModule } from 'primeng/table';
 import { Button } from 'primeng/button';
 import { Tag } from 'primeng/tag';
@@ -8,7 +9,10 @@ import { Card } from 'primeng/card';
 import { Knob } from 'primeng/knob';
 import { FormsModule } from '@angular/forms';
 import { ProgressSpinner } from 'primeng/progressspinner';
+import { Dialog } from 'primeng/dialog';
+import { MessageService } from 'primeng/api';
 import { SessionService } from '../../core/services/session.service';
+import { EvidenceService } from '../../core/services/evidence.service';
 import { ErrorRecordOut, SessionResultOut } from '../../core/models';
 import {
   MARCH_TYPE_LABELS,
@@ -32,12 +36,16 @@ import {
     Card,
     Knob,
     ProgressSpinner,
+    Dialog,
   ],
   templateUrl: './session-result.html',
   styleUrl: './session-result.scss',
 })
 export class SessionResult {
   private readonly api = inject(SessionService);
+  private readonly evidenceApi = inject(EvidenceService);
+  private readonly sanitizer = inject(DomSanitizer);
+  private readonly messages = inject(MessageService);
   private readonly router = inject(Router);
 
   /** Route param :id (bind tự động qua withComponentInputBinding) */
@@ -45,6 +53,13 @@ export class SessionResult {
 
   readonly data = signal<SessionResultOut | null>(null);
   readonly loading = signal(true);
+
+  // ----- Viewer minh chứng (UC-15) -----
+  readonly viewerVisible = signal(false);
+  readonly viewerType = signal<'image' | 'video'>('image');
+  readonly viewerUrl = signal<SafeUrl | null>(null);
+  readonly viewerLoading = signal(false);
+  private viewerObjectUrl: string | null = null;
 
   readonly score = computed(() => this.data()?.score?.value ?? null);
   readonly scoreSev = computed(() => scoreSeverity(this.score()));
@@ -83,11 +98,60 @@ export class SessionResult {
     });
   }
 
+  /** Mở ảnh snapshot (lỗi Làm chậm) hoặc video clip (lỗi Tổng hợp) của một lỗi. */
+  openEvidence(e: ErrorRecordOut): void {
+    if (e.snapshot_id) {
+      this.showEvidence('image', this.evidenceApi.fetchSnapshotFile(e.snapshot_id));
+    } else if (e.video_id) {
+      this.showEvidence('video', this.evidenceApi.fetchVideoFile(e.video_id));
+    }
+  }
+
+  private showEvidence(type: 'image' | 'video', fetcher: ReturnType<EvidenceService['fetchSnapshotFile']>): void {
+    this.viewerLoading.set(true);
+    this.viewerType.set(type);
+    this.viewerVisible.set(true);
+    fetcher.subscribe({
+      next: (blob) => {
+        this.revokeViewerUrl();
+        this.viewerObjectUrl = URL.createObjectURL(blob);
+        this.viewerUrl.set(this.sanitizer.bypassSecurityTrustUrl(this.viewerObjectUrl));
+        this.viewerLoading.set(false);
+      },
+      error: () => {
+        this.viewerLoading.set(false);
+        this.viewerVisible.set(false);
+        this.messages.add({
+          severity: 'error',
+          summary: 'Không mở được minh chứng',
+          detail: 'File minh chứng bị thiếu hoặc hỏng.',
+        });
+      },
+    });
+  }
+
+  closeViewer(): void {
+    this.viewerVisible.set(false);
+    this.revokeViewerUrl();
+    this.viewerUrl.set(null);
+  }
+
+  private revokeViewerUrl(): void {
+    if (this.viewerObjectUrl) {
+      URL.revokeObjectURL(this.viewerObjectUrl);
+      this.viewerObjectUrl = null;
+    }
+  }
+
   trackError(_: number, e: ErrorRecordOut): number {
     return e.id;
   }
 
   back(): void {
     this.router.navigate(['/sessions']);
+  }
+
+  ngOnDestroy(): void {
+    this.revokeViewerUrl();
   }
 }

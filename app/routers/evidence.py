@@ -1,4 +1,7 @@
+import mimetypes
+
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user
@@ -47,6 +50,28 @@ def upload_video(
         "file_size_mb": float(evidence.file_size_mb) if evidence.file_size_mb else None,
         "created_at": evidence.created_at,
     }
+
+
+@router.get("/snapshot/{snapshot_id}/file")
+def get_snapshot_file(
+    snapshot_id: int,
+    _: UserAccount = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    path = evidence_service.get_snapshot_file(db, snapshot_id)
+    media_type = mimetypes.guess_type(path.name)[0] or "image/jpeg"
+    return FileResponse(path, media_type=media_type)
+
+
+@router.get("/video/{video_id}/file")
+def get_video_file(
+    video_id: int,
+    _: UserAccount = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    path = evidence_service.get_video_file(db, video_id)
+    media_type = mimetypes.guess_type(path.name)[0] or "video/mp4"
+    return FileResponse(path, media_type=media_type)
 
 
 @router.get("/{evidence_id}")

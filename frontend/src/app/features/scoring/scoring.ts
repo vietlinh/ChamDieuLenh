@@ -23,7 +23,9 @@ import { CandidateService } from '../../core/services/candidate.service';
 import { CriteriaService } from '../../core/services/criteria.service';
 import { SessionService } from '../../core/services/session.service';
 import { EvidenceService } from '../../core/services/evidence.service';
+import { AudioService } from '../../core/services/audio.service';
 import {
+  AudioResolveOut,
   CandidateOut,
   CriteriaOut,
   ErrorPhase,
@@ -42,6 +44,7 @@ import {
 } from '../../shared/labels';
 
 type Stage = 'setup' | 'active';
+type CameraSide = 'left' | 'right';
 
 @Component({
   selector: 'app-scoring',
@@ -67,12 +70,15 @@ export class Scoring {
   private readonly criteriaApi = inject(CriteriaService);
   private readonly sessionApi = inject(SessionService);
   private readonly evidenceApi = inject(EvidenceService);
+  private readonly audioApi = inject(AudioService);
   private readonly messages = inject(MessageService);
   private readonly confirm = inject(ConfirmationService);
   private readonly router = inject(Router);
 
-  private readonly videoEl =
-    viewChild<ElementRef<HTMLVideoElement>>('videoRef');
+  private readonly videoLeftEl =
+    viewChild<ElementRef<HTMLVideoElement>>('videoLeftRef');
+  private readonly videoRightEl =
+    viewChild<ElementRef<HTMLVideoElement>>('videoRightRef');
 
   readonly stage = signal<Stage>('setup');
 
@@ -107,20 +113,40 @@ export class Scoring {
   readonly isFailed = signal(false);
   readonly currentPhase = signal<ErrorPhase>('local');
   readonly savingError = signal(false);
+  readonly finishing = signal(false);
 
-  // camera
-  readonly cameraOn = signal(false);
-  private stream: MediaStream | null = null;
+  // ----- Camera (2 nguồn trái/phải, UC-11.1) -----
+  readonly cameraDevices = signal<MediaDeviceInfo[]>([]);
+  leftDeviceId: string | null = null;
+  rightDeviceId: string | null = null;
+  readonly leftOn = signal(false);
+  readonly rightOn = signal(false);
+  readonly cameraOn = computed(() => this.leftOn() || this.rightOn());
+  private leftStream: MediaStream | null = null;
+  private rightStream: MediaStream | null = null;
+  captureSource: CameraSide = 'left';
+  readonly captureSourceOptions = [
+    { label: 'Camera trái', value: 'left' as CameraSide },
+    { label: 'Camera phải', value: 'right' as CameraSide },
+  ];
+
+  // ----- Quay clip minh chứng (UC-13.1) -----
+  readonly recording = signal(false);
+  private recorder: MediaRecorder | null = null;
+  private recordedChunks: Blob[] = [];
+  private sessionStartMs = 0;
+  private recordStartMs = 0;
+
+  // ----- Âm thanh: câu lệnh + nhạc (UC-11.3, BR-09) -----
+  readonly audioPlaying = signal(false);
+  readonly audioTracks = signal<AudioResolveOut | null>(null);
+  private audioEl: HTMLAudioElement | null = null;
+  private audioUrls: string[] = [];
 
   // form ghi lỗi
   selectedCriterionId: number | null = null;
   deduction = 1;
   detail = '';
-
-  readonly phaseOptions = [
-    { label: 'Cục bộ (từng động tác)', value: 'local' as ErrorPhase },
-    { label: 'Tổng thể (toàn bài)', value: 'global' as ErrorPhase },
-  ];
 
   readonly isExam = computed(() => this.session()?.practice_mode === 'exam');
   readonly phaseCriteria = computed(() =>
@@ -130,6 +156,9 @@ export class Scoring {
     this.errors().reduce((sum, e) => sum + e.deduction, 0),
   );
   readonly scoreSev = computed(() => scoreSeverity(this.currentScore()));
+  readonly latestPhaseError = computed(
+    () => this.errors().find((e) => e.phase === this.currentPhase()) ?? null,
+  );
 
   readonly modeLabel = (v: string) => label(PRACTICE_MODE_LABELS, v);
   readonly marchLabel = (v: string) => label(MARCH_TYPE_LABELS, v);
@@ -174,7 +203,9 @@ export class Scoring {
           this.isFailed.set(false);
           this.errors.set([]);
           this.currentPhase.set('local');
+          this.sessionStartMs = Date.now();
           this.loadCriteria(s.march_type);
+          this.resolveAudio(s, 'local');
           this.stage.set('active');
           this.creating.set(false);
         },
@@ -241,10 +272,11 @@ export class Scoring {
           this.isFailed.set(score.is_failed);
           if (score.is_failed) {
             this.session.update((s) => (s ? { ...s, status: 'failed' } : s));
+            this.stopAudio();
             this.messages.add({
               severity: 'error',
               summary: 'Không đạt',
-              detail: 'Điểm dưới 50 — thí sinh không đạt.',
+              detail: 'Điểm dưới 50 — thí sinh không đạt, phiên chấm kết thúc sớm.',
               life: 6000,
             });
           }
@@ -265,50 +297,139 @@ export class Scoring {
     });
   }
 
-  switchPhase(phase: ErrorPhase): void {
-    this.currentPhase.set(phase);
-    this.selectedCriterionId = null;
+  /** Chuyển pha bắt buộc một chiều: Làm chậm -> Tổng hợp (UC-12 -> UC-13). */
+  advanceToGlobal(): void {
+    const sess = this.session();
+    if (!sess || this.currentPhase() !== 'local') return;
+    this.confirm.confirm({
+      header: 'Sang phần Tổng hợp',
+      message:
+        'Kết thúc phần Làm chậm và chuyển sang phần Tổng hợp? Không thể quay lại phần Làm chậm.',
+      icon: 'pi pi-forward',
+      acceptLabel: 'Chuyển pha',
+      rejectLabel: 'Ở lại',
+      accept: () => {
+        this.sessionApi.advancePhase(sess.id).subscribe({
+          next: (updated) => {
+            this.session.set(updated);
+            this.currentPhase.set('global');
+            this.selectedCriterionId = null;
+            this.stopAudio();
+            this.resolveAudio(updated, 'global');
+            this.messages.add({
+              severity: 'info',
+              summary: 'Phần Tổng hợp',
+              detail: 'Đã chuyển sang chấm phần Tổng hợp (minh chứng bằng video).',
+            });
+          },
+        });
+      },
+    });
   }
 
-  // ----- Camera -----
+  // ----- Camera (2 nguồn) -----
   async toggleCamera(): Promise<void> {
     if (this.cameraOn()) {
-      this.stopCamera();
+      this.stopCameras();
       return;
     }
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: 1280, height: 720 },
-        audio: false,
-      });
-      const el = this.videoEl()?.nativeElement;
-      if (el) {
-        el.srcObject = this.stream;
-        await el.play();
+      // Xin quyền trước để enumerateDevices trả về nhãn thiết bị đầy đủ.
+      const probe = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      probe.getTracks().forEach((t) => t.stop());
+      const devices = (await navigator.mediaDevices.enumerateDevices()).filter(
+        (d) => d.kind === 'videoinput',
+      );
+      this.cameraDevices.set(devices);
+      if (!this.leftDeviceId && devices[0]) this.leftDeviceId = devices[0].deviceId;
+      if (!this.rightDeviceId && devices[1]) this.rightDeviceId = devices[1].deviceId;
+
+      await this.startSide('left');
+      if (this.rightDeviceId && this.rightDeviceId !== this.leftDeviceId) {
+        await this.startSide('right');
       }
-      this.cameraOn.set(true);
+      if (!this.rightOn()) {
+        this.messages.add({
+          severity: 'warn',
+          summary: 'Chỉ có 1 camera',
+          detail: 'Không tìm thấy camera thứ hai — hệ thống chạy với một nguồn hình.',
+        });
+      }
     } catch {
       this.messages.add({
         severity: 'warn',
         summary: 'Không mở được camera',
-        detail: 'Trình duyệt từ chối hoặc không có thiết bị camera.',
+        detail: 'Trình duyệt từ chối hoặc không có thiết bị camera. Kiểm tra thiết bị rồi thử lại.',
       });
     }
   }
 
-  private stopCamera(): void {
-    this.stream?.getTracks().forEach((t) => t.stop());
-    this.stream = null;
-    const el = this.videoEl()?.nativeElement;
-    if (el) el.srcObject = null;
-    this.cameraOn.set(false);
+  private async startSide(side: CameraSide): Promise<void> {
+    const deviceId = side === 'left' ? this.leftDeviceId : this.rightDeviceId;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: deviceId
+          ? { deviceId: { exact: deviceId }, width: 1280, height: 720 }
+          : { width: 1280, height: 720 },
+        audio: false,
+      });
+      const el =
+        side === 'left'
+          ? this.videoLeftEl()?.nativeElement
+          : this.videoRightEl()?.nativeElement;
+      if (el) {
+        el.srcObject = stream;
+        await el.play();
+      }
+      if (side === 'left') {
+        this.leftStream = stream;
+        this.leftOn.set(true);
+      } else {
+        this.rightStream = stream;
+        this.rightOn.set(true);
+      }
+    } catch {
+      if (side === 'left') {
+        this.messages.add({
+          severity: 'warn',
+          summary: 'Camera trái lỗi',
+          detail: 'Không kết nối được camera trái. Kiểm tra thiết bị/đường truyền.',
+        });
+      }
+    }
   }
 
-  /** Chụp khung hình hiện tại làm minh chứng cho lỗi mới nhất. */
+  private stopCameras(): void {
+    this.stopRecording(false);
+    this.leftStream?.getTracks().forEach((t) => t.stop());
+    this.rightStream?.getTracks().forEach((t) => t.stop());
+    this.leftStream = null;
+    this.rightStream = null;
+    const leftEl = this.videoLeftEl()?.nativeElement;
+    const rightEl = this.videoRightEl()?.nativeElement;
+    if (leftEl) leftEl.srcObject = null;
+    if (rightEl) rightEl.srcObject = null;
+    this.leftOn.set(false);
+    this.rightOn.set(false);
+  }
+
+  private captureStream(): MediaStream | null {
+    if (this.captureSource === 'right' && this.rightStream) return this.rightStream;
+    return this.leftStream ?? this.rightStream;
+  }
+
+  private captureVideoEl(): HTMLVideoElement | undefined {
+    if (this.captureSource === 'right' && this.rightOn()) {
+      return this.videoRightEl()?.nativeElement;
+    }
+    return this.videoLeftEl()?.nativeElement;
+  }
+
+  /** Chụp khung hình hiện tại làm minh chứng cho lỗi Làm chậm mới nhất (UC-12.1). */
   captureSnapshot(): void {
     const sess = this.session();
-    const lastError = this.errors()[0];
-    const el = this.videoEl()?.nativeElement;
+    const lastError = this.latestPhaseError();
+    const el = this.captureVideoEl();
     if (!sess || !lastError) {
       this.messages.add({
         severity: 'warn',
@@ -350,30 +471,205 @@ export class Scoring {
     }, 'image/png');
   }
 
+  // ----- Quay clip minh chứng cho lỗi Tổng hợp (UC-13.1) -----
+  startRecording(): void {
+    const stream = this.captureStream();
+    if (!stream || !this.cameraOn()) {
+      this.messages.add({
+        severity: 'warn',
+        summary: 'Camera tắt',
+        detail: 'Bật camera để quay clip minh chứng.',
+      });
+      return;
+    }
+    try {
+      this.recordedChunks = [];
+      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+        ? 'video/webm;codecs=vp9'
+        : 'video/webm';
+      this.recorder = new MediaRecorder(stream, { mimeType });
+      this.recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) this.recordedChunks.push(ev.data);
+      };
+      this.recorder.start(1000);
+      this.recordStartMs = Date.now();
+      this.recording.set(true);
+    } catch {
+      this.messages.add({
+        severity: 'warn',
+        summary: 'Không quay được video',
+        detail: 'Trình duyệt không hỗ trợ ghi hình từ camera này.',
+      });
+    }
+  }
+
+  stopRecordingAndSave(): void {
+    this.stopRecording(true);
+  }
+
+  private stopRecording(save: boolean): void {
+    const recorder = this.recorder;
+    if (!recorder || recorder.state === 'inactive') {
+      this.recording.set(false);
+      return;
+    }
+    const sess = this.session();
+    const lastError = this.latestPhaseError();
+    recorder.onstop = () => {
+      this.recording.set(false);
+      if (!save) return;
+      if (!sess || !lastError || lastError.phase !== 'global') {
+        this.messages.add({
+          severity: 'warn',
+          summary: 'Chưa có lỗi Tổng hợp',
+          detail: 'Ghi nhận lỗi ở phần Tổng hợp trước, rồi quay clip minh chứng.',
+        });
+        return;
+      }
+      const blob = new Blob(this.recordedChunks, { type: 'video/webm' });
+      if (blob.size === 0) return;
+      const startOffset = Math.max(0, (this.recordStartMs - this.sessionStartMs) / 1000);
+      const endOffset = Math.max(startOffset, (Date.now() - this.sessionStartMs) / 1000);
+      this.evidenceApi
+        .uploadVideo(lastError.id, sess.id, startOffset, endOffset, blob)
+        .subscribe(() => {
+          this.errors.update((list) =>
+            list.map((e) =>
+              e.id === lastError.id ? { ...e, has_video: true } : e,
+            ),
+          );
+          this.messages.add({
+            severity: 'success',
+            summary: 'Đã lưu clip',
+            detail: 'Video minh chứng đã gắn vào lỗi Tổng hợp mới nhất.',
+          });
+        });
+    };
+    recorder.stop();
+    this.recorder = null;
+  }
+
+  // ----- Âm thanh: phát câu lệnh rồi nhạc (BR-09) -----
+  private resolveAudio(sess: SessionOut, phase: ErrorPhase): void {
+    this.audioApi.resolve(sess.march_type, phase, sess.practice_mode).subscribe({
+      next: (res) => this.audioTracks.set(res),
+      error: () => this.audioTracks.set(null),
+    });
+  }
+
+  playCommandAndMusic(): void {
+    if (this.audioPlaying()) {
+      this.stopAudio();
+      return;
+    }
+    const tracks = this.audioTracks();
+    if (!tracks || (!tracks.command && !tracks.music)) {
+      this.messages.add({
+        severity: 'warn',
+        summary: 'Chưa cấu hình âm thanh',
+        detail: 'Chưa có file câu lệnh/nhạc cho tình huống này. Quản trị viên cần thêm ở mục Âm thanh.',
+      });
+      return;
+    }
+    const queue: number[] = [];
+    if (tracks.command) queue.push(tracks.command.id);
+    if (tracks.music) queue.push(tracks.music.id);
+    this.audioPlaying.set(true);
+    this.playQueue(queue, 0);
+  }
+
+  private playQueue(trackIds: number[], index: number): void {
+    if (index >= trackIds.length) {
+      this.stopAudio();
+      return;
+    }
+    this.audioApi.fetchFile(trackIds[index]).subscribe({
+      next: (blob) => {
+        if (!this.audioPlaying()) return;
+        const url = URL.createObjectURL(blob);
+        this.audioUrls.push(url);
+        this.audioEl = new Audio(url);
+        this.audioEl.onended = () => this.playQueue(trackIds, index + 1);
+        this.audioEl.onerror = () => this.playQueue(trackIds, index + 1);
+        void this.audioEl.play();
+      },
+      error: () => this.playQueue(trackIds, index + 1),
+    });
+  }
+
+  private stopAudio(): void {
+    this.audioEl?.pause();
+    this.audioEl = null;
+    this.audioUrls.forEach((u) => URL.revokeObjectURL(u));
+    this.audioUrls = [];
+    this.audioPlaying.set(false);
+  }
+
+  // ----- Kết thúc / hủy phiên -----
   finishSession(): void {
     const sess = this.session();
     if (!sess) return;
+    // Phiên đã tự kết thúc (trượt sớm) thì chỉ điều hướng sang kết quả.
+    if (sess.status !== 'running') {
+      this.cleanupAndGo(sess.id);
+      return;
+    }
     this.confirm.confirm({
       header: 'Kết thúc phiên chấm',
       message: 'Bạn muốn kết thúc và xem kết quả phiên chấm này?',
       icon: 'pi pi-flag',
-      acceptLabel: 'Xem kết quả',
+      acceptLabel: 'Kết thúc & xem kết quả',
       rejectLabel: 'Ở lại',
       accept: () => {
-        this.stopCamera();
-        this.router.navigate(['/sessions', sess.id]);
+        this.finishing.set(true);
+        this.sessionApi.complete(sess.id).subscribe({
+          next: () => {
+            this.finishing.set(false);
+            this.cleanupAndGo(sess.id);
+          },
+          error: () => this.finishing.set(false),
+        });
       },
     });
   }
 
+  private cleanupAndGo(sessionId: number): void {
+    this.stopAudio();
+    this.stopCameras();
+    this.router.navigate(['/sessions', sessionId]);
+  }
+
   resetToSetup(): void {
-    this.stopCamera();
+    const sess = this.session();
+    if (sess && sess.status === 'running') {
+      this.confirm.confirm({
+        header: 'Hủy phiên chấm',
+        message: 'Phiên đang chấm sẽ bị hủy (không lưu kết quả). Tiếp tục?',
+        icon: 'pi pi-exclamation-triangle',
+        acceptLabel: 'Hủy phiên',
+        rejectLabel: 'Ở lại',
+        accept: () => {
+          this.sessionApi.abort(sess.id).subscribe({
+            next: () => this.doReset(),
+            error: () => this.doReset(),
+          });
+        },
+      });
+      return;
+    }
+    this.doReset();
+  }
+
+  private doReset(): void {
+    this.stopAudio();
+    this.stopCameras();
     this.session.set(null);
     this.errors.set([]);
     this.stage.set('setup');
   }
 
   ngOnDestroy(): void {
-    this.stopCamera();
+    this.stopAudio();
+    this.stopCameras();
   }
 }

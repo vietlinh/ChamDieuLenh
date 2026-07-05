@@ -39,7 +39,7 @@
         <div class="field">
           <label>Chế độ</label>
           <p-selectbutton [options]="practiceModeOptions" [(ngModel)]="practiceMode" optionLabel="label" optionValue="value" />
-          <small class="text-muted">Chế độ "Thi" bắt đầu từ 100 điểm và tự trừ điểm theo barem.</small>
+          <small class="text-muted">Chế độ "Thi" bắt đầu từ 100 điểm và tự trừ điểm theo barem; dưới 50 điểm phiên kết thúc sớm.</small>
         </div>
 
         <div class="field">
@@ -74,46 +74,109 @@
       </h1>
       <p class="page-subtitle">
         {{ modeLabel(sess.practice_mode) }} · {{ marchLabel(sess.march_type) }} · Mức {{ strictLabel(sess.strictness) }}
+        · <p-tag [value]="currentPhase() === 'local' ? 'Phần Làm chậm' : 'Phần Tổng hợp'" [severity]="currentPhase() === 'local' ? 'info' : 'warn'" />
       </p>
     </div>
     <div class="header-actions">
       <p-button label="Phiên mới" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="resetToSetup()" />
-      <p-button label="Kết thúc" icon="pi pi-flag-fill" severity="danger" (onClick)="finishSession()" />
+      @if (currentPhase() === 'local' && sess.status === 'running') {
+        <p-button label="Sang phần Tổng hợp" icon="pi pi-forward" severity="warn" (onClick)="advanceToGlobal()" />
+      }
+      <p-button label="Kết thúc" icon="pi pi-flag-fill" severity="danger" [loading]="finishing()" (onClick)="finishSession()" />
     </div>
   </div>
 
   <div class="scoring-grid">
-    <!-- Cột trái: camera -->
+    <!-- Cột trái: 2 camera -->
     <div class="camera-col">
-      <div class="camera-frame">
-        <video #videoRef class="camera-video" [class.hidden]="!cameraOn()" muted playsinline></video>
-        @if (!cameraOn()) {
-          <div class="camera-placeholder">
-            <i class="pi pi-video"></i>
-            <p>Khung hình camera / video</p>
-            <small>Bật camera để quan sát và chụp minh chứng. Sẵn sàng tích hợp AI nhận diện động tác.</small>
-          </div>
-        }
-        @if (cameraOn()) {
-          <div class="rec-indicator"><span class="rec-dot"></span> LIVE</div>
-        }
-        <div class="ai-badge"><i class="pi pi-microchip-ai"></i> AI: chưa kết nối</div>
+      <div class="camera-duo">
+        <div class="camera-frame">
+          <span class="cam-label">Camera trái</span>
+          <video #videoLeftRef class="camera-video" [class.hidden]="!leftOn()" muted playsinline></video>
+          @if (!leftOn()) {
+            <div class="camera-placeholder">
+              <i class="pi pi-video"></i>
+              <p>Camera trái</p>
+            </div>
+          }
+          @if (leftOn()) {
+            <div class="rec-indicator"><span class="rec-dot"></span> LIVE</div>
+          }
+        </div>
+        <div class="camera-frame">
+          <span class="cam-label">Camera phải</span>
+          <video #videoRightRef class="camera-video" [class.hidden]="!rightOn()" muted playsinline></video>
+          @if (!rightOn()) {
+            <div class="camera-placeholder">
+              <i class="pi pi-video"></i>
+              <p>Camera phải</p>
+            </div>
+          }
+          @if (rightOn()) {
+            <div class="rec-indicator"><span class="rec-dot"></span> LIVE</div>
+          }
+          <div class="ai-badge"><i class="pi pi-microchip-ai"></i> AI: chưa kết nối</div>
+        </div>
       </div>
+
+      @if (!cameraOn() && cameraDevices().length > 0) {
+        <div class="camera-pickers">
+          <div class="field grow">
+            <label>Thiết bị camera trái</label>
+            <p-select [options]="cameraDevices()" [(ngModel)]="leftDeviceId" optionLabel="label" optionValue="deviceId" placeholder="Chọn thiết bị" fluid />
+          </div>
+          <div class="field grow">
+            <label>Thiết bị camera phải</label>
+            <p-select [options]="cameraDevices()" [(ngModel)]="rightDeviceId" optionLabel="label" optionValue="deviceId" placeholder="Chọn thiết bị" fluid />
+          </div>
+        </div>
+      }
+
       <div class="camera-actions">
         <p-button
-          [label]="cameraOn() ? 'Tắt camera' : 'Bật camera'"
+          [label]="cameraOn() ? 'Tắt camera' : 'Bật 2 camera'"
           [icon]="cameraOn() ? 'pi pi-stop-circle' : 'pi pi-video'"
           [severity]="cameraOn() ? 'secondary' : 'primary'"
           (onClick)="toggleCamera()"
         />
         <p-button
-          label="Chụp minh chứng (lỗi mới nhất)"
-          icon="pi pi-camera"
-          severity="help"
-          [outlined]="true"
-          [disabled]="!cameraOn() || errors().length === 0"
-          (onClick)="captureSnapshot()"
+          [label]="audioPlaying() ? 'Dừng âm thanh' : 'Phát câu lệnh + nhạc'"
+          [icon]="audioPlaying() ? 'pi pi-volume-off' : 'pi pi-volume-up'"
+          severity="info"
+          [outlined]="!audioPlaying()"
+          (onClick)="playCommandAndMusic()"
         />
+        @if (cameraOn()) {
+          <p-selectbutton [options]="captureSourceOptions" [(ngModel)]="captureSource" optionLabel="label" optionValue="value" />
+        }
+        @if (currentPhase() === 'local') {
+          <p-button
+            label="Chụp minh chứng (lỗi mới nhất)"
+            icon="pi pi-camera"
+            severity="help"
+            [outlined]="true"
+            [disabled]="!cameraOn() || errors().length === 0"
+            (onClick)="captureSnapshot()"
+          />
+        } @else {
+          @if (!recording()) {
+            <p-button
+              label="Quay clip minh chứng"
+              icon="pi pi-circle-fill"
+              severity="danger"
+              [outlined]="true"
+              [disabled]="!cameraOn()"
+              (onClick)="startRecording()"
+            />
+          } @else {
+            <p-button
+              label="Dừng & lưu clip (lỗi mới nhất)"
+              icon="pi pi-stop"
+              severity="danger"
+              (onClick)="stopRecordingAndSave()"
+            />
+          }
+        }
       </div>
     </div>
 
@@ -156,13 +219,9 @@
         <ng-template pTemplate="header">
           <div class="block-head">
             <span class="block-title"><i class="pi pi-flag"></i> Ghi nhận lỗi</span>
-            <p-selectbutton
-              [options]="phaseOptions"
-              [ngModel]="currentPhase()"
-              (ngModelChange)="switchPhase($event)"
-              optionLabel="label"
-              optionValue="value"
-              styleClass="phase-switch"
+            <p-tag
+              [value]="currentPhase() === 'local' ? 'Làm chậm — minh chứng ảnh' : 'Tổng hợp — minh chứng video'"
+              [severity]="currentPhase() === 'local' ? 'info' : 'warn'"
             />
           </div>
         </ng-template>
@@ -179,6 +238,7 @@
               [filter]="true"
               filterBy="action,content,category"
               placeholder="Chọn tiêu chí vi phạm"
+              [disabled]="sess.status !== 'running'"
               fluid
             >
               <ng-template #item let-c>
@@ -193,11 +253,11 @@
           <div class="field-row">
             <div class="field grow">
               <label>Ghi chú chi tiết</label>
-              <input pInputText [(ngModel)]="detail" placeholder="Mô tả lỗi (tuỳ chọn)" fluid />
+              <input pInputText [(ngModel)]="detail" placeholder="Mô tả lỗi (tuỳ chọn)" [disabled]="sess.status !== 'running'" fluid />
             </div>
             <div class="field deduction-field">
               <label>Điểm trừ</label>
-              <p-inputnumber [(ngModel)]="deduction" [min]="0" [max]="100" [minFractionDigits]="0" [maxFractionDigits]="2" fluid />
+              <p-inputnumber [(ngModel)]="deduction" [min]="0" [max]="100" [minFractionDigits]="0" [maxFractionDigits]="2" [disabled]="sess.status !== 'running'" fluid />
             </div>
           </div>
 
@@ -205,7 +265,7 @@
             label="Ghi nhận lỗi"
             icon="pi pi-plus-circle"
             [loading]="savingError()"
-            [disabled]="!selectedCriterionId"
+            [disabled]="!selectedCriterionId || sess.status !== 'running'"
             (onClick)="recordError()"
             styleClass="w-full"
           />
@@ -236,6 +296,7 @@
                 </div>
                 <div class="err-side">
                   @if (e.has_snapshot) { <i class="pi pi-image" title="Có ảnh minh chứng"></i> }
+                  @if (e.has_video) { <i class="pi pi-video" title="Có video minh chứng"></i> }
                   <span class="err-ded">-{{ e.deduction | number: '1.0-2' }}</span>
                   <small class="text-muted">{{ e.detected_at | date: 'HH:mm:ss' }}</small>
                 </div>

@@ -9,14 +9,17 @@ import { Tag } from 'primeng/tag';
 import { Dialog } from 'primeng/dialog';
 import { IconField } from 'primeng/iconfield';
 import { InputIcon } from 'primeng/inputicon';
+import { Chip } from 'primeng/chip';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { CandidateService } from '../../core/services/candidate.service';
+import { MiscService } from '../../core/services/misc.service';
 import {
   CandidateCreate,
   CandidateOut,
   CandidateType,
   CandidateUpdate,
   Gender,
+  SearchHistoryOut,
 } from '../../core/models';
 import {
   CANDIDATE_STATUS_LABELS,
@@ -39,6 +42,7 @@ import { ImportDialog } from './import-dialog';
     Dialog,
     IconField,
     InputIcon,
+    Chip,
     ImportDialog,
   ],
   templateUrl: './candidates.html',
@@ -46,9 +50,15 @@ import { ImportDialog } from './import-dialog';
 })
 export class Candidates {
   private readonly api = inject(CandidateService);
+  private readonly misc = inject(MiscService);
   private readonly fb = inject(FormBuilder);
   private readonly confirm = inject(ConfirmationService);
   private readonly messages = inject(MessageService);
+
+  private static readonly SEARCH_SCREEN = 'candidates';
+
+  /** Lịch sử từ khóa tìm kiếm của người dùng (UC-18). */
+  readonly searchHistory = signal<SearchHistoryOut[]>([]);
 
   readonly items = signal<CandidateOut[]>([]);
   readonly total = signal(0);
@@ -96,6 +106,10 @@ export class Candidates {
   readonly genderLabel = (v: string) => label(GENDER_LABELS, v);
   readonly statusLabel = (v: string) => label(CANDIDATE_STATUS_LABELS, v);
 
+  constructor() {
+    this.loadSearchHistory();
+  }
+
   loadLazy(event: TableLazyLoadEvent): void {
     this.lastEvent = event;
     this.loading.set(true);
@@ -116,7 +130,39 @@ export class Candidates {
     clearTimeout(this.searchDebounce);
     this.searchDebounce = setTimeout(() => {
       this.loadLazy({ ...this.lastEvent, first: 0, rows: this.rows });
+      this.rememberKeyword(value);
     }, 350);
+  }
+
+  // ----- Lịch sử tìm kiếm (UC-18) -----
+  private rememberKeyword(value: string): void {
+    const keyword = value.trim();
+    if (keyword.length < 2) return;
+    this.misc.saveKeyword(keyword, Candidates.SEARCH_SCREEN).subscribe({
+      next: () => this.loadSearchHistory(),
+      error: () => {},
+    });
+  }
+
+  loadSearchHistory(): void {
+    this.misc.searchHistory(Candidates.SEARCH_SCREEN).subscribe({
+      next: (res) => this.searchHistory.set(res),
+      error: () => {},
+    });
+  }
+
+  applyHistoryKeyword(h: SearchHistoryOut): void {
+    this.searchTerm = h.keyword;
+    this.loadLazy({ ...this.lastEvent, first: 0, rows: this.rows });
+  }
+
+  removeHistoryKeyword(h: SearchHistoryOut, event: Event): void {
+    event.stopPropagation();
+    this.misc.deleteKeyword(h.id).subscribe(() => this.loadSearchHistory());
+  }
+
+  clearSearchHistory(): void {
+    this.misc.clearHistory(Candidates.SEARCH_SCREEN).subscribe(() => this.searchHistory.set([]));
   }
 
   reload(): void {

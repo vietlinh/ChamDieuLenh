@@ -56,6 +56,33 @@ def delete_session(
     session_service.delete_session(db, session_id)
 
 
+@router.post("/{session_id}/phase/advance", response_model=SessionOut)
+def advance_phase(
+    session_id: int,
+    _: UserAccount = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return session_service.advance_phase(db, session_id)
+
+
+@router.post("/{session_id}/complete", response_model=SessionOut)
+def complete_session(
+    session_id: int,
+    _: UserAccount = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return session_service.complete_session(db, session_id)
+
+
+@router.post("/{session_id}/abort", response_model=SessionOut)
+def abort_session(
+    session_id: int,
+    _: UserAccount = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return session_service.abort_session(db, session_id)
+
+
 @router.post("/{session_id}/errors", response_model=ErrorRecordOut, status_code=status.HTTP_201_CREATED)
 def add_error(
     session_id: int,

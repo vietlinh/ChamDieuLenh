@@ -37,7 +37,7 @@ export class Dashboard {
     () => this.sessions().filter((s) => s.status === 'running').length,
   );
   readonly completedCount = computed(
-    () => this.sessions().filter((s) => s.status === 'completed').length,
+    () => this.sessions().filter((s) => s.status === 'passed').length,
   );
   readonly failedCount = computed(
     () => this.sessions().filter((s) => s.status === 'failed').length,
