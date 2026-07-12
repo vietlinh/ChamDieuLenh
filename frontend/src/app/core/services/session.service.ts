@@ -4,12 +4,11 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
   ErrorRecordCreate,
-  ErrorRecordOut,
-  ScoreDeductRequest,
-  ScoreOut,
+  ErrorRecordResultOut,
   SessionCreate,
   SessionOut,
   SessionResultOut,
+  SessionVideoOut,
 } from '../models';
 
 @Injectable({ providedIn: 'root' })
@@ -35,10 +34,6 @@ export class SessionService {
     return this.http.delete<void>(`${this.base}/${sessionId}`);
   }
 
-  advancePhase(sessionId: number): Observable<SessionOut> {
-    return this.http.post<SessionOut>(`${this.base}/${sessionId}/phase/advance`, {});
-  }
-
   complete(sessionId: number): Observable<SessionOut> {
     return this.http.post<SessionOut>(`${this.base}/${sessionId}/complete`, {});
   }
@@ -47,11 +42,38 @@ export class SessionService {
     return this.http.post<SessionOut>(`${this.base}/${sessionId}/abort`, {});
   }
 
-  addError(sessionId: number, payload: ErrorRecordCreate): Observable<ErrorRecordOut> {
-    return this.http.post<ErrorRecordOut>(`${this.base}/${sessionId}/errors`, payload);
+  addError(sessionId: number, payload: ErrorRecordCreate): Observable<ErrorRecordResultOut> {
+    return this.http.post<ErrorRecordResultOut>(`${this.base}/${sessionId}/errors`, payload);
   }
 
-  deductScore(sessionId: number, payload: ScoreDeductRequest): Observable<ScoreOut> {
-    return this.http.post<ScoreOut>(`${this.base}/${sessionId}/score/deduct`, payload);
+  confirmError(sessionId: number, errorRecordId: number): Observable<ErrorRecordResultOut> {
+    return this.http.post<ErrorRecordResultOut>(
+      `${this.base}/${sessionId}/errors/${errorRecordId}/confirm`,
+      {},
+    );
+  }
+
+  dismissError(sessionId: number, errorRecordId: number): Observable<ErrorRecordResultOut> {
+    return this.http.post<ErrorRecordResultOut>(
+      `${this.base}/${sessionId}/errors/${errorRecordId}/dismiss`,
+      {},
+    );
+  }
+
+  /** Upload video ghi hình toàn bộ phiên (gọi khi kết thúc phiên chấm). */
+  uploadSessionVideo(
+    sessionId: number,
+    durationSeconds: number,
+    file: Blob,
+  ): Observable<SessionVideoOut> {
+    const form = new FormData();
+    form.append('duration_seconds', String(durationSeconds));
+    form.append('file', file, 'session.webm');
+    return this.http.post<SessionVideoOut>(`${this.base}/${sessionId}/video`, form);
+  }
+
+  /** Tải video bài thi dạng blob (kèm token qua interceptor) để phát lại. */
+  fetchSessionVideoFile(sessionId: number): Observable<Blob> {
+    return this.http.get(`${this.base}/${sessionId}/video/file`, { responseType: 'blob' });
   }
 }

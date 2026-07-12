@@ -21,12 +21,6 @@ export const PRACTICE_MODE_LABELS: Record<string, string> = {
   practice: 'Luyện tập',
 };
 
-export const MARCH_TYPE_LABELS: Record<string, string> = {
-  march: 'Đi đều',
-  attention: 'Nghiêm / Nghỉ',
-  both: 'Cả hai',
-};
-
 export const STRICTNESS_LABELS: Record<string, string> = {
   easy: 'Dễ',
   normal: 'Bình thường',
@@ -38,11 +32,6 @@ export const SESSION_STATUS_LABELS: Record<string, string> = {
   passed: 'Đạt',
   failed: 'Không đạt',
   aborted: 'Đã hủy',
-};
-
-export const PHASE_LABELS: Record<string, string> = {
-  local: 'Cục bộ (từng động tác)',
-  global: 'Tổng thể (toàn bài)',
 };
 
 export type Severity =

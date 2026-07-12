@@ -68,56 +68,39 @@
     </p-card>
   </div>
 
-  <!-- Lỗi cục bộ -->
+  <!-- Video bài thi (ghi hình toàn phiên) -->
   <p-card styleClass="mt-card">
     <ng-template pTemplate="header">
-      <div class="block-head">
-        <span class="block-title"><i class="pi pi-cog"></i> Lỗi cục bộ ({{ d.local_errors.length }})</span>
-      </div>
+      <div class="block-head"><span class="block-title"><i class="pi pi-video"></i> Video bài thi</span></div>
     </ng-template>
-    <p-table [value]="d.local_errors" styleClass="p-datatable-sm">
-      <ng-template pTemplate="header">
-        <tr>
-          <th>Nhóm</th>
-          <th>Chi tiết</th>
-          <th style="width: 7rem" class="text-right">Điểm trừ</th>
-          <th style="width: 9rem">Thời điểm</th>
-          <th style="width: 8rem">Minh chứng</th>
-        </tr>
-      </ng-template>
-      <ng-template pTemplate="body" let-e>
-        <tr>
-          <td class="fw-600">{{ e.category }}</td>
-          <td>{{ e.detail || '—' }}</td>
-          <td class="text-right err-ded">-{{ e.deduction | number: '1.0-2' }}</td>
-          <td>{{ e.detected_at | date: 'HH:mm:ss' }}</td>
-          <td>
-            @if (e.has_snapshot || e.has_video) {
-              <p-button
-                [label]="e.has_snapshot ? 'Xem ảnh' : 'Xem video'"
-                [icon]="e.has_snapshot ? 'pi pi-image' : 'pi pi-video'"
-                size="small"
-                [outlined]="true"
-                (onClick)="openEvidence(e)"
-              />
-            } @else { <span class="text-muted">—</span> }
-          </td>
-        </tr>
-      </ng-template>
-      <ng-template pTemplate="emptymessage">
-        <tr><td colspan="5" class="empty-cell">Không có lỗi cục bộ.</td></tr>
-      </ng-template>
-    </p-table>
+    @if (d.video; as v) {
+      <div class="session-video-row">
+        <div class="video-meta">
+          <span class="fw-600">Bản ghi toàn phiên</span>
+          <small class="text-muted">
+            @if (v.duration_seconds) { {{ v.duration_seconds | number: '1.0-0' }}s }
+            @if (v.file_size_mb) { · {{ v.file_size_mb | number: '1.0-2' }} MB }
+            · {{ v.created_at | date: 'dd/MM/yyyy HH:mm' }}
+          </small>
+        </div>
+        <p-button label="Xem video bài thi" icon="pi pi-play" (onClick)="openSessionVideo()" />
+      </div>
+    } @else {
+      <div class="no-score">
+        <i class="pi pi-info-circle"></i>
+        <span>Phiên này không có video ghi hình (camera chưa bật khi chấm).</span>
+      </div>
+    }
   </p-card>
 
-  <!-- Lỗi tổng thể -->
+  <!-- Danh sách lỗi -->
   <p-card styleClass="mt-card">
     <ng-template pTemplate="header">
       <div class="block-head">
-        <span class="block-title"><i class="pi pi-globe"></i> Lỗi tổng thể ({{ d.global_errors.length }})</span>
+        <span class="block-title"><i class="pi pi-flag"></i> Lỗi đã ghi nhận ({{ d.errors.length }})</span>
       </div>
     </ng-template>
-    <p-table [value]="d.global_errors" styleClass="p-datatable-sm">
+    <p-table [value]="d.errors" styleClass="p-datatable-sm">
       <ng-template pTemplate="header">
         <tr>
           <th>Nhóm</th>
@@ -134,20 +117,14 @@
           <td class="text-right err-ded">-{{ e.deduction | number: '1.0-2' }}</td>
           <td>{{ e.detected_at | date: 'HH:mm:ss' }}</td>
           <td>
-            @if (e.has_snapshot || e.has_video) {
-              <p-button
-                [label]="e.has_snapshot ? 'Xem ảnh' : 'Xem video'"
-                [icon]="e.has_snapshot ? 'pi pi-image' : 'pi pi-video'"
-                size="small"
-                [outlined]="true"
-                (onClick)="openEvidence(e)"
-              />
+            @if (e.has_snapshot) {
+              <p-button label="Ảnh" icon="pi pi-image" size="small" [outlined]="true" (onClick)="openEvidence(e, 'image')" />
             } @else { <span class="text-muted">—</span> }
           </td>
         </tr>
       </ng-template>
       <ng-template pTemplate="emptymessage">
-        <tr><td colspan="5" class="empty-cell">Không có lỗi tổng thể.</td></tr>
+        <tr><td colspan="5" class="empty-cell">Không ghi nhận lỗi nào.</td></tr>
       </ng-template>
     </p-table>
   </p-card>
@@ -162,7 +139,7 @@
   [modal]="true"
   [dismissableMask]="true"
   [style]="{ width: 'min(90vw, 960px)' }"
-  [header]="viewerType() === 'image' ? 'Ảnh minh chứng lỗi' : 'Video minh chứng lỗi'"
+  [header]="viewerType() === 'image' ? 'Ảnh minh chứng lỗi' : 'Video bài thi'"
 >
   @if (viewerLoading()) {
     <div class="loading-box">

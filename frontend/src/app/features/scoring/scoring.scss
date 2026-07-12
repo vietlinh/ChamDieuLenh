@@ -213,6 +213,27 @@
   flex-wrap: wrap;
 }
 
+:host ::ng-deep .track-select {
+  min-width: 220px;
+}
+
+.rec-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+
+  .rec-dot-icon {
+    color: var(--p-red-500);
+    font-size: 0.6rem;
+    animation: rec-blink 1.2s ease-in-out infinite;
+  }
+}
+
+@keyframes rec-blink {
+  50% { opacity: 0.25; }
+}
+
 /* ===== Score column ===== */
 .score-col {
   display: flex;

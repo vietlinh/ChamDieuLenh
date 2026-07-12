@@ -13,14 +13,13 @@ import { Tag } from 'primeng/tag';
 import { Dialog } from 'primeng/dialog';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { CriteriaService } from '../../core/services/criteria.service';
+import { MarchTypeService } from '../../core/services/march-type.service';
 import {
   CriteriaCreate,
   CriteriaOut,
-  CriteriaPhase,
   CriteriaUpdate,
   MarchType,
 } from '../../core/models';
-import { MARCH_TYPE_LABELS, PHASE_LABELS, label } from '../../shared/labels';
 
 @Component({
   selector: 'app-barem',
@@ -44,6 +43,7 @@ import { MARCH_TYPE_LABELS, PHASE_LABELS, label } from '../../shared/labels';
 })
 export class Barem {
   private readonly api = inject(CriteriaService);
+  readonly marchTypes = inject(MarchTypeService);
   private readonly fb = inject(FormBuilder);
   private readonly confirm = inject(ConfirmationService);
   private readonly messages = inject(MessageService);
@@ -52,35 +52,23 @@ export class Barem {
   readonly loading = signal(false);
 
   // Bộ lọc
-  readonly filterPhase = signal<CriteriaPhase | null>(null);
-  readonly filterMarch = signal<'march' | 'attention' | null>(null);
+  readonly filterMarch = signal<string | null>(null);
   readonly activeOnly = signal(true);
 
-  readonly phaseFilterOptions = [
-    { label: 'Tất cả giai đoạn', value: null },
-    { label: 'Cục bộ', value: 'local' },
-    { label: 'Tổng thể', value: 'global' },
-  ];
-  readonly marchFilterOptions = [
-    { label: 'Tất cả', value: null },
-    { label: 'Đi đều', value: 'march' },
-    { label: 'Nghiêm/Nghỉ', value: 'attention' },
-  ];
+  readonly marchFilterOptions = computed(() => [
+    { label: 'Tất cả', value: null as string | null },
+    ...this.marchTypes.options(),
+  ]);
 
   // Dialog
   readonly dialogVisible = signal(false);
   readonly saving = signal(false);
   readonly editingId = signal<number | null>(null);
 
-  readonly phaseOptions = [
-    { label: 'Cục bộ (từng động tác)', value: 'local' as CriteriaPhase },
-    { label: 'Tổng thể (toàn bài)', value: 'global' as CriteriaPhase },
-  ];
-  readonly marchTypeOptions = [
-    { label: 'Đi đều', value: 'march' as MarchType },
-    { label: 'Nghiêm/Nghỉ', value: 'attention' as MarchType },
-    { label: 'Cả hai', value: 'both' as MarchType },
-  ];
+  readonly marchTypeOptions = computed(() => [
+    ...this.marchTypes.options(),
+    { label: 'Tất cả', value: null as MarchType },
+  ]);
 
   readonly totalWeight = computed(() =>
     this.items().reduce((sum, c) => sum + (c.is_active ? c.weight : 0), 0),
@@ -91,22 +79,21 @@ export class Barem {
     action: ['', [Validators.required, Validators.maxLength(100)]],
     category: ['', [Validators.required, Validators.maxLength(50)]],
     weight: this.fb.control<number>(5, [Validators.required, Validators.min(0.01)]),
-    phase: ['local' as CriteriaPhase, [Validators.required]],
-    march_type: ['both' as MarchType, [Validators.required]],
+    march_type: [null as MarchType],
     is_active: [true],
   });
 
-  readonly phaseLabel = (v: string) => label(PHASE_LABELS, v);
-  readonly marchLabel = (v: string) => label(MARCH_TYPE_LABELS, v);
+  readonly marchLabel = (v: string | null) => this.marchTypes.label(v);
 
   constructor() {
+    this.marchTypes.ensureLoaded();
     this.load();
   }
 
   load(): void {
     this.loading.set(true);
     this.api
-      .list(this.filterPhase(), this.filterMarch(), this.activeOnly())
+      .list(this.filterMarch(), this.activeOnly())
       .subscribe({
         next: (res) => {
           this.items.set(res);
@@ -116,11 +103,7 @@ export class Barem {
       });
   }
 
-  onFilterPhase(v: CriteriaPhase | null): void {
-    this.filterPhase.set(v);
-    this.load();
-  }
-  onFilterMarch(v: 'march' | 'attention' | null): void {
+  onFilterMarch(v: string | null): void {
     this.filterMarch.set(v);
     this.load();
   }
@@ -136,8 +119,7 @@ export class Barem {
       action: '',
       category: '',
       weight: 5,
-      phase: 'local',
-      march_type: 'both',
+      march_type: null,
       is_active: true,
     });
     this.dialogVisible.set(true);
@@ -150,7 +132,6 @@ export class Barem {
       action: c.action,
       category: c.category,
       weight: c.weight,
-      phase: c.phase,
       march_type: c.march_type,
       is_active: c.is_active,
     });

@@ -1,22 +1,28 @@
 from datetime import datetime
+from pathlib import Path
 
+from fastapi import UploadFile
 from sqlalchemy.orm import Session, joinedload
 
 from app.config import settings
 from app.core.exceptions import bad_request, not_found
 from app.models.candidate import Candidate
 from app.models.config import LogEntry
-from app.models.evidence import ErrorRecord, SnapshotEvidence, VideoEvidence
+from app.models.criteria import Criteria
+from app.models.evidence import ErrorRecord, SessionVideo, SnapshotEvidence, VideoEvidence
 from app.models.score import Score, ScoreDeductionLog
 from app.models.session import ObservationSession
 from app.models.user import UserAccount
+from app.services import march_type_service
 from app.schemas.session import (
     ErrorRecordCreate,
     ErrorRecordOut,
+    ErrorRecordResultOut,
     ScoreOut,
     SessionCreate,
     SessionOut,
     SessionResultOut,
+    SessionVideoOut,
 )
 
 
@@ -32,7 +38,6 @@ def _session_out(s: ObservationSession) -> SessionOut:
         practice_mode=s.practice_mode,
         march_type=s.march_type,
         strictness=s.strictness,
-        phase=s.phase,
         status=s.status,
         started_at=s.started_at,
         ended_at=s.ended_at,
@@ -48,10 +53,10 @@ def _error_out(e: ErrorRecord) -> ErrorRecordOut:
         id=e.id,
         session_id=e.session_id,
         criterion_id=e.criterion_id,
-        phase=e.phase,
         category=e.category,
         detail=e.detail,
         deduction=float(e.deduction),
+        status=e.status,
         detected_at=e.detected_at,
         has_snapshot=e.snapshot_evidence is not None,
         has_video=e.video_evidence is not None,
@@ -64,6 +69,7 @@ def create_session(db: Session, payload: SessionCreate, user: UserAccount) -> Se
     candidate = db.query(Candidate).filter(Candidate.id == payload.candidate_id).first()
     if not candidate:
         raise not_found("Candidate")
+    march_type_service.require_active_code(db, payload.march_type)
 
     session = ObservationSession(
         candidate_id=payload.candidate_id,
@@ -71,7 +77,6 @@ def create_session(db: Session, payload: SessionCreate, user: UserAccount) -> Se
         practice_mode=payload.practice_mode,
         march_type=payload.march_type,
         strictness=payload.strictness,
-        phase="local",
         status="running",
     )
     db.add(session)
@@ -81,9 +86,9 @@ def create_session(db: Session, payload: SessionCreate, user: UserAccount) -> Se
         score = Score(session_id=session.id, value=100.00, modified_times=0, is_failed=False)
         db.add(score)
 
+    _log(db, "INFO", "SessionService", f"Session {session.id} created for candidate {payload.candidate_id}", session.id, user.id)
     db.commit()
     db.refresh(session)
-    _log(db, "INFO", "SessionService", f"Session {session.id} created for candidate {payload.candidate_id}", session.id, user.id)
 
     session = _load_session(db, session.id)
     return _session_out(session)
@@ -109,9 +114,6 @@ def get_session_result(db: Session, session_id: int) -> SessionResultOut:
     if not session:
         raise not_found("Session")
 
-    local_errors = [e for e in session.error_records if e.phase == "local"]
-    global_errors = [e for e in session.error_records if e.phase == "global"]
-
     score_out = None
     if session.score:
         score_out = ScoreOut(
@@ -125,8 +127,8 @@ def get_session_result(db: Session, session_id: int) -> SessionResultOut:
     return SessionResultOut(
         session=_session_out(session),
         score=score_out,
-        local_errors=[_error_out(e) for e in local_errors],
-        global_errors=[_error_out(e) for e in global_errors],
+        errors=[_error_out(e) for e in session.error_records],
+        video=SessionVideoOut.model_validate(session.video) if session.video else None,
     )
 
 
@@ -138,21 +140,6 @@ def delete_session(db: Session, session_id: int) -> None:
     db.commit()
 
 
-def advance_phase(db: Session, session_id: int) -> SessionOut:
-    session = db.query(ObservationSession).filter(ObservationSession.id == session_id).first()
-    if not session:
-        raise not_found("Session")
-    if session.status != "running":
-        raise bad_request("Session is not running")
-    if session.phase != "local":
-        raise bad_request("Session is not in local phase")
-
-    session.phase = "global"
-    db.commit()
-    _log(db, "INFO", "SessionService", f"Session {session_id} advanced to global phase", session_id, session.user_id)
-    return _session_out(_load_session(db, session_id))
-
-
 def complete_session(db: Session, session_id: int) -> SessionOut:
     session = db.query(ObservationSession).filter(ObservationSession.id == session_id).first()
     if not session:
@@ -160,15 +147,14 @@ def complete_session(db: Session, session_id: int) -> SessionOut:
     if session.status != "running":
         raise bad_request("Session is not running")
 
-    session.phase = "done"
     session.ended_at = datetime.utcnow()
     if session.practice_mode == "exam":
         score = db.query(Score).filter(Score.session_id == session_id).first()
         session.status = "failed" if score and score.is_failed else "passed"
     else:
         session.status = "passed"
-    db.commit()
     _log(db, "INFO", "SessionService", f"Session {session_id} completed with status {session.status}", session_id, session.user_id)
+    db.commit()
     return _session_out(_load_session(db, session_id))
 
 
@@ -179,58 +165,110 @@ def abort_session(db: Session, session_id: int) -> SessionOut:
     if session.status != "running":
         raise bad_request("Session is not running")
 
-    session.phase = "aborted"
     session.status = "aborted"
     session.ended_at = datetime.utcnow()
-    db.commit()
     _log(db, "WARNING", "SessionService", f"Session {session_id} aborted", session_id, session.user_id)
+    db.commit()
     return _session_out(_load_session(db, session_id))
 
 
-def add_error_record(db: Session, session_id: int, payload: ErrorRecordCreate) -> ErrorRecordOut:
+def add_error_record(db: Session, session_id: int, payload: ErrorRecordCreate) -> ErrorRecordResultOut:
     session = db.query(ObservationSession).filter(ObservationSession.id == session_id).first()
     if not session:
         raise not_found("Session")
     if session.status != "running":
         raise bad_request("Session is not running")
 
+    criterion = (
+        db.query(Criteria)
+        .filter(Criteria.id == payload.criterion_id, Criteria.is_active == True)
+        .first()
+    )
+    if not criterion:
+        raise not_found("Criteria")
+    # march_type NULL = tiêu chí áp dụng cho mọi loại động tác.
+    if criterion.march_type is not None and criterion.march_type != session.march_type:
+        raise bad_request(f"Criterion does not apply to march type '{session.march_type}'")
+
+    # Điểm trừ và phân loại lấy từ barem, không nhận từ client (BR: toàn vẹn điểm thi).
     error = ErrorRecord(
         session_id=session_id,
-        criterion_id=payload.criterion_id,
-        phase=payload.phase,
-        category=payload.category,
+        criterion_id=criterion.id,
+        category=criterion.category,
         detail=payload.detail,
-        deduction=payload.deduction,
+        deduction=criterion.weight,
+        status="pending",
     )
     db.add(error)
+    db.flush()
+
+    score_out = None
+    if payload.auto_confirm:
+        error.status = "confirmed"
+        if session.practice_mode == "exam":
+            score_out = _apply_deduction(db, session, error)
+
     db.commit()
     db.refresh(error)
-    return _error_out(error)
+    return ErrorRecordResultOut(error=_error_out(error), score=score_out)
 
 
-def deduct_score(db: Session, session_id: int, error_record_id: int, amount: float) -> ScoreOut:
+def confirm_error_record(db: Session, session_id: int, error_record_id: int) -> ErrorRecordResultOut:
+    session, error = _load_pending_error(db, session_id, error_record_id)
+    error.status = "confirmed"
+    score_out = None
+    if session.practice_mode == "exam":
+        score_out = _apply_deduction(db, session, error)
+    db.commit()
+    db.refresh(error)
+    return ErrorRecordResultOut(error=_error_out(error), score=score_out)
+
+
+def dismiss_error_record(db: Session, session_id: int, error_record_id: int) -> ErrorRecordResultOut:
+    session, error = _load_pending_error(db, session_id, error_record_id)
+    error.status = "dismissed"
+    db.commit()
+    db.refresh(error)
+    return ErrorRecordResultOut(error=_error_out(error), score=None)
+
+
+def _load_pending_error(db: Session, session_id: int, error_record_id: int) -> tuple[ObservationSession, ErrorRecord]:
     session = db.query(ObservationSession).filter(ObservationSession.id == session_id).first()
     if not session:
         raise not_found("Session")
-    if session.practice_mode != "exam":
-        raise bad_request("Score deduction only applies to exam mode")
+    if session.status != "running":
+        raise bad_request("Session is not running")
+    error = (
+        db.query(ErrorRecord)
+        .filter(ErrorRecord.id == error_record_id, ErrorRecord.session_id == session_id)
+        .first()
+    )
+    if not error:
+        raise not_found("ErrorRecord")
+    if error.status != "pending":
+        raise bad_request(f"Error record already {error.status}")
+    return session, error
 
-    score = db.query(Score).filter(Score.session_id == session_id).first()
+
+def _apply_deduction(db: Session, session: ObservationSession, error: ErrorRecord) -> ScoreOut:
+    """Trừ điểm theo bản ghi lỗi. Chỉ flush, không commit — caller commit trọn transaction."""
+    score = db.query(Score).filter(Score.session_id == session.id).first()
     if not score:
         raise not_found("Score")
 
+    amount = float(error.deduction)
     score_before = float(score.value)
     score_after = max(0.0, score_before - amount)
 
-    log = ScoreDeductionLog(
-        session_id=session_id,
-        error_record_id=error_record_id,
-        amount=amount,
-        score_before=score_before,
-        score_after=score_after,
+    db.add(
+        ScoreDeductionLog(
+            session_id=session.id,
+            error_record_id=error.id,
+            amount=amount,
+            score_before=score_before,
+            score_after=score_after,
+        )
     )
-    db.add(log)
-
     score.value = score_after
     score.modified_times += 1
 
@@ -238,17 +276,67 @@ def deduct_score(db: Session, session_id: int, error_record_id: int, amount: flo
         score.is_failed = True
         session.status = "failed"
         session.ended_at = datetime.utcnow()
-        _log(db, "WARNING", "SessionService", f"Session {session_id} failed (score < 50)", session_id, session.user_id)
+        _log(db, "WARNING", "SessionService", f"Session {session.id} failed (score < 50)", session.id, session.user_id)
 
-    db.commit()
-    db.refresh(score)
+    db.flush()
     return ScoreOut(
-        session_id=session_id,
-        value=float(score.value),
+        session_id=session.id,
+        value=score_after,
         modified_times=score.modified_times,
         is_failed=score.is_failed,
         updated_at=score.updated_at,
     )
+
+
+def save_session_video(db: Session, session_id: int, duration_seconds: float, file: UploadFile) -> SessionVideoOut:
+    """Lưu video ghi hình toàn phiên; upload lại sẽ thay video cũ (mỗi phiên một video)."""
+    session = db.query(ObservationSession).filter(ObservationSession.id == session_id).first()
+    if not session:
+        raise not_found("Session")
+
+    content = file.file.read()
+    if not content:
+        raise bad_request("Empty video file")
+
+    dest_dir = Path(settings.DATA_DIR) / "videos" / str(session_id)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    ext = Path(file.filename or "").suffix.lower() or ".webm"
+    dest_path = dest_dir / f"session_{datetime.utcnow().strftime('%Y%m%d%H%M%S')}{ext}"
+    dest_path.write_bytes(content)
+
+    relative_path = str(dest_path.relative_to(Path(settings.DATA_DIR)))
+    size_mb = round(len(content) / (1024 * 1024), 2)
+
+    video = db.query(SessionVideo).filter(SessionVideo.session_id == session_id).first()
+    if video:
+        old_path = Path(settings.DATA_DIR) / video.video_path
+        if old_path.is_file() and old_path != dest_path:
+            old_path.unlink(missing_ok=True)
+        video.video_path = relative_path
+        video.duration_seconds = duration_seconds or None
+        video.file_size_mb = size_mb
+        video.created_at = datetime.utcnow()
+    else:
+        video = SessionVideo(
+            session_id=session_id,
+            video_path=relative_path,
+            duration_seconds=duration_seconds or None,
+            file_size_mb=size_mb,
+        )
+        db.add(video)
+    db.commit()
+    db.refresh(video)
+    return SessionVideoOut.model_validate(video)
+
+
+def get_session_video_file(db: Session, session_id: int) -> Path:
+    video = db.query(SessionVideo).filter(SessionVideo.session_id == session_id).first()
+    if not video:
+        raise not_found("SessionVideo")
+    path = Path(settings.DATA_DIR) / video.video_path
+    if not path.is_file():
+        raise not_found("Session video file")
+    return path
 
 
 def _load_session(db: Session, session_id: int) -> ObservationSession | None:
@@ -259,6 +347,7 @@ def _load_session(db: Session, session_id: int) -> ObservationSession | None:
             joinedload(ObservationSession.score),
             joinedload(ObservationSession.error_records).joinedload(ErrorRecord.snapshot_evidence),
             joinedload(ObservationSession.error_records).joinedload(ErrorRecord.video_evidence),
+            joinedload(ObservationSession.video),
         )
         .filter(ObservationSession.id == session_id)
         .first()
@@ -266,6 +355,6 @@ def _load_session(db: Session, session_id: int) -> ObservationSession | None:
 
 
 def _log(db: Session, level: str, source: str, message: str, session_id: int | None = None, user_id: int | None = None) -> None:
+    # Chỉ add vào transaction hiện tại; caller chịu trách nhiệm commit để giữ tính nguyên tử.
     entry = LogEntry(level=level, source=source, message=message, session_id=session_id, user_id=user_id, runtime_mode=settings.RUNTIME_MODE)
     db.add(entry)
-    db.commit()

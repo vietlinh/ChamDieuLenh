@@ -1,19 +1,16 @@
 <div class="page-header">
   <div>
     <h1 class="page-title">Quản lý âm thanh</h1>
-    <p class="page-subtitle">File nhạc theo tình huống chấm và câu lệnh "Nghiêm. Đi đều bước" phát trước nhạc</p>
+    <p class="page-subtitle">Thư viện file nhạc/câu lệnh — chọn phát trực tiếp trong phiên chấm</p>
   </div>
-  <p-button label="Thêm / thay file" icon="pi pi-upload" (onClick)="openDialog()" />
+  <p-button label="Thêm file" icon="pi pi-upload" (onClick)="openDialog()" />
 </div>
 
 <p-card>
   <p-table [value]="items()" [loading]="loading()" styleClass="p-datatable-sm">
     <ng-template pTemplate="header">
       <tr>
-        <th>Loại</th>
-        <th>Động tác</th>
-        <th>Phần chấm</th>
-        <th>Chế độ</th>
+        <th>Tên</th>
         <th>Ghi chú</th>
         <th style="width: 8rem" class="text-right">Thời lượng</th>
         <th style="width: 11rem"></th>
@@ -21,17 +18,8 @@
     </ng-template>
     <ng-template pTemplate="body" let-t>
       <tr>
-        <td>
-          @if (isCommand(t)) {
-            <p-tag value="Câu lệnh" severity="warn" icon="pi pi-megaphone" />
-          } @else {
-            <p-tag value="Nhạc" severity="info" icon="pi pi-headphones" />
-          }
-        </td>
-        <td>{{ isCommand(t) ? '—' : marchLabel(t.march_type) }}</td>
-        <td>{{ isCommand(t) ? '—' : phaseLabel(t.phase) }}</td>
-        <td>{{ isCommand(t) ? '—' : modeLabel(t.practice_mode) }}</td>
-        <td class="text-muted">{{ t.content_key || '—' }}</td>
+        <td class="fw-600">{{ t.name }}</td>
+        <td class="text-muted">{{ t.note || '—' }}</td>
         <td class="text-right">{{ t.duration_seconds | number: '1.0-1' }}s</td>
         <td class="text-right">
           <p-button
@@ -47,8 +35,8 @@
     </ng-template>
     <ng-template pTemplate="emptymessage">
       <tr>
-        <td colspan="7" class="empty-cell">
-          Chưa có file âm thanh nào. Thêm câu lệnh và nhạc cho từng tình huống (đi đều/nghiêm × làm chậm/tổng hợp × kiểm tra/luyện tập).
+        <td colspan="4" class="empty-cell">
+          Chưa có file âm thanh nào. Thêm file nhạc hoặc câu lệnh để chọn phát trong phiên chấm.
         </td>
       </tr>
     </ng-template>
@@ -60,39 +48,23 @@
   [visible]="dialogVisible()"
   (visibleChange)="dialogVisible.set($event)"
   [modal]="true"
-  header="Thêm / thay file âm thanh"
+  header="Thêm file âm thanh"
   [style]="{ width: 'min(92vw, 540px)' }"
 >
   <div class="upload-form">
     <div class="field">
-      <label>Loại file</label>
-      <p-selectbutton [options]="kindOptions" [(ngModel)]="kind" optionLabel="label" optionValue="value" />
+      <label>Tên <span class="req">*</span></label>
+      <input pInputText [(ngModel)]="name" placeholder="Ví dụ: Nhạc đi đều số 1" fluid />
     </div>
-
-    @if (kind === 'music') {
-      <div class="field">
-        <label>Động tác</label>
-        <p-selectbutton [options]="marchOptions" [(ngModel)]="marchType" optionLabel="label" optionValue="value" />
-      </div>
-      <div class="field">
-        <label>Phần chấm</label>
-        <p-selectbutton [options]="phaseOptions" [(ngModel)]="phase" optionLabel="label" optionValue="value" />
-      </div>
-      <div class="field">
-        <label>Chế độ</label>
-        <p-selectbutton [options]="modeOptions" [(ngModel)]="practiceMode" optionLabel="label" optionValue="value" />
-      </div>
-    }
 
     <div class="field">
       <label>Ghi chú (tuỳ chọn)</label>
-      <input pInputText [(ngModel)]="contentKey" placeholder="Ví dụ: Nhạc đi đều bản kiểm tra" fluid />
+      <input pInputText [(ngModel)]="note" placeholder="Ví dụ: Bản thu mới, dùng cho hội thao" fluid />
     </div>
 
     <div class="field">
       <label>File âm thanh (mp3/wav/ogg/m4a)</label>
       <input type="file" accept="audio/*" (change)="onFileChange($event)" />
-      <small class="text-muted">Upload trùng tình huống sẽ thay thế file cũ. Nhạc luôn được phát sau câu lệnh "Nghiêm. Đi đều bước".</small>
     </div>
   </div>
 

@@ -44,7 +44,7 @@
 
         <div class="field">
           <label>Loại động tác</label>
-          <p-selectbutton [options]="marchTypeOptions" [(ngModel)]="marchType" optionLabel="label" optionValue="value" />
+          <p-selectbutton [options]="marchTypeOptions()" [(ngModel)]="marchType" optionLabel="label" optionValue="value" />
         </div>
 
         <div class="field">
@@ -74,14 +74,10 @@
       </h1>
       <p class="page-subtitle">
         {{ modeLabel(sess.practice_mode) }} · {{ marchLabel(sess.march_type) }} · Mức {{ strictLabel(sess.strictness) }}
-        · <p-tag [value]="currentPhase() === 'local' ? 'Phần Làm chậm' : 'Phần Tổng hợp'" [severity]="currentPhase() === 'local' ? 'info' : 'warn'" />
       </p>
     </div>
     <div class="header-actions">
       <p-button label="Phiên mới" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="resetToSetup()" />
-      @if (currentPhase() === 'local' && sess.status === 'running') {
-        <p-button label="Sang phần Tổng hợp" icon="pi pi-forward" severity="warn" (onClick)="advanceToGlobal()" />
-      }
       <p-button label="Kết thúc" icon="pi pi-flag-fill" severity="danger" [loading]="finishing()" (onClick)="finishSession()" />
     </div>
   </div>
@@ -139,45 +135,40 @@
           [severity]="cameraOn() ? 'secondary' : 'primary'"
           (onClick)="toggleCamera()"
         />
+        <p-select
+          [options]="audioTracks()"
+          [(ngModel)]="selectedTrackId"
+          optionLabel="name"
+          optionValue="id"
+          placeholder="Chọn nhạc"
+          [disabled]="audioPlaying()"
+          styleClass="track-select"
+        />
         <p-button
-          [label]="audioPlaying() ? 'Dừng âm thanh' : 'Phát câu lệnh + nhạc'"
+          [label]="audioPlaying() ? 'Dừng âm thanh' : 'Phát nhạc'"
           [icon]="audioPlaying() ? 'pi pi-volume-off' : 'pi pi-volume-up'"
           severity="info"
           [outlined]="!audioPlaying()"
-          (onClick)="playCommandAndMusic()"
+          (onClick)="togglePlayTrack()"
         />
         @if (cameraOn()) {
           <p-selectbutton [options]="captureSourceOptions" [(ngModel)]="captureSource" optionLabel="label" optionValue="value" />
         }
-        @if (currentPhase() === 'local') {
-          <p-button
-            label="Chụp minh chứng (lỗi mới nhất)"
-            icon="pi pi-camera"
-            severity="help"
-            [outlined]="true"
-            [disabled]="!cameraOn() || errors().length === 0"
-            (onClick)="captureSnapshot()"
-          />
-        } @else {
-          @if (!recording()) {
-            <p-button
-              label="Quay clip minh chứng"
-              icon="pi pi-circle-fill"
-              severity="danger"
-              [outlined]="true"
-              [disabled]="!cameraOn()"
-              (onClick)="startRecording()"
-            />
-          } @else {
-            <p-button
-              label="Dừng & lưu clip (lỗi mới nhất)"
-              icon="pi pi-stop"
-              severity="danger"
-              (onClick)="stopRecordingAndSave()"
-            />
-          }
-        }
+        <p-button
+          label="Chụp minh chứng (lỗi mới nhất)"
+          icon="pi pi-camera"
+          severity="help"
+          [outlined]="true"
+          [disabled]="!cameraOn() || errors().length === 0"
+          (onClick)="captureSnapshot()"
+        />
       </div>
+      @if (cameraOn()) {
+        <small class="text-muted rec-hint">
+          <i class="pi pi-circle-fill rec-dot-icon"></i>
+          Video bài thi đang được tự ghi hình — sẽ lưu khi kết thúc phiên.
+        </small>
+      }
     </div>
 
     <!-- Cột phải: điểm + ghi lỗi -->
@@ -219,10 +210,6 @@
         <ng-template pTemplate="header">
           <div class="block-head">
             <span class="block-title"><i class="pi pi-flag"></i> Ghi nhận lỗi</span>
-            <p-tag
-              [value]="currentPhase() === 'local' ? 'Làm chậm — minh chứng ảnh' : 'Tổng hợp — minh chứng video'"
-              [severity]="currentPhase() === 'local' ? 'info' : 'warn'"
-            />
           </div>
         </ng-template>
 
@@ -230,7 +217,7 @@
           <div class="field">
             <label>Tiêu chí lỗi</label>
             <p-select
-              [options]="phaseCriteria()"
+              [options]="criteria()"
               [(ngModel)]="selectedCriterionId"
               (ngModelChange)="onCriterionChange($event)"
               optionLabel="action"
@@ -256,8 +243,8 @@
               <input pInputText [(ngModel)]="detail" placeholder="Mô tả lỗi (tuỳ chọn)" [disabled]="sess.status !== 'running'" fluid />
             </div>
             <div class="field deduction-field">
-              <label>Điểm trừ</label>
-              <p-inputnumber [(ngModel)]="deduction" [min]="0" [max]="100" [minFractionDigits]="0" [maxFractionDigits]="2" [disabled]="sess.status !== 'running'" fluid />
+              <label>Điểm trừ (theo barem)</label>
+              <input pInputText [value]="selectedCriterionId ? (deduction | number: '1.0-2') : '—'" readonly disabled fluid />
             </div>
           </div>
 
@@ -290,7 +277,6 @@
             @for (e of errors(); track e.id) {
               <div class="error-item">
                 <div class="err-main">
-                  <p-tag [value]="e.phase === 'local' ? 'Cục bộ' : 'Tổng thể'" [severity]="e.phase === 'local' ? 'info' : 'warn'" />
                   <span class="err-cat">{{ e.category }}</span>
                   @if (e.detail) { <span class="err-detail">— {{ e.detail }}</span> }
                 </div>

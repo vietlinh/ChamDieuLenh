@@ -9,9 +9,9 @@ import { Button } from 'primeng/button';
 import { Skeleton } from 'primeng/skeleton';
 import { CandidateService } from '../../core/services/candidate.service';
 import { SessionService } from '../../core/services/session.service';
+import { MarchTypeService } from '../../core/services/march-type.service';
 import { SessionOut } from '../../core/models';
 import {
-  MARCH_TYPE_LABELS,
   SESSION_STATUS_LABELS,
   label,
   scoreSeverity,
@@ -27,6 +27,7 @@ import {
 export class Dashboard {
   private readonly candidateApi = inject(CandidateService);
   private readonly sessionApi = inject(SessionService);
+  readonly marchTypes = inject(MarchTypeService);
   private readonly router = inject(Router);
 
   readonly loading = signal(true);
@@ -46,10 +47,11 @@ export class Dashboard {
 
   readonly statusSeverity = sessionStatusSeverity;
   readonly scoreSeverity = scoreSeverity;
-  readonly marchLabel = (v: string) => label(MARCH_TYPE_LABELS, v);
+  readonly marchLabel = (v: string) => this.marchTypes.label(v);
   readonly statusLabel = (v: string) => label(SESSION_STATUS_LABELS, v);
 
   constructor() {
+    this.marchTypes.ensureLoaded();
     this.load();
   }
 

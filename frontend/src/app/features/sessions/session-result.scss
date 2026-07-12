@@ -122,6 +122,20 @@
   color: var(--p-red-500);
 }
 
+.session-video-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+
+  .video-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+}
+
 .empty-cell {
   text-align: center;
   padding: 2rem;

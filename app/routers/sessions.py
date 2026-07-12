@@ -1,4 +1,7 @@
-from fastapi import APIRouter, Depends, Query, status
+import mimetypes
+
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user
@@ -6,12 +9,11 @@ from app.database import get_db
 from app.models.user import UserAccount
 from app.schemas.session import (
     ErrorRecordCreate,
-    ErrorRecordOut,
-    ScoreDeductRequest,
-    ScoreOut,
+    ErrorRecordResultOut,
     SessionCreate,
     SessionOut,
     SessionResultOut,
+    SessionVideoOut,
 )
 from app.services import session_service
 
@@ -56,15 +58,6 @@ def delete_session(
     session_service.delete_session(db, session_id)
 
 
-@router.post("/{session_id}/phase/advance", response_model=SessionOut)
-def advance_phase(
-    session_id: int,
-    _: UserAccount = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    return session_service.advance_phase(db, session_id)
-
-
 @router.post("/{session_id}/complete", response_model=SessionOut)
 def complete_session(
     session_id: int,
@@ -83,7 +76,29 @@ def abort_session(
     return session_service.abort_session(db, session_id)
 
 
-@router.post("/{session_id}/errors", response_model=ErrorRecordOut, status_code=status.HTTP_201_CREATED)
+@router.post("/{session_id}/video", response_model=SessionVideoOut, status_code=status.HTTP_201_CREATED)
+def upload_session_video(
+    session_id: int,
+    duration_seconds: float = Form(0),
+    file: UploadFile = File(...),
+    _: UserAccount = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return session_service.save_session_video(db, session_id, duration_seconds, file)
+
+
+@router.get("/{session_id}/video/file")
+def get_session_video_file(
+    session_id: int,
+    _: UserAccount = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    path = session_service.get_session_video_file(db, session_id)
+    media_type = mimetypes.guess_type(path.name)[0] or "video/webm"
+    return FileResponse(path, media_type=media_type)
+
+
+@router.post("/{session_id}/errors", response_model=ErrorRecordResultOut, status_code=status.HTTP_201_CREATED)
 def add_error(
     session_id: int,
     payload: ErrorRecordCreate,
@@ -93,11 +108,21 @@ def add_error(
     return session_service.add_error_record(db, session_id, payload)
 
 
-@router.post("/{session_id}/score/deduct", response_model=ScoreOut)
-def deduct_score(
+@router.post("/{session_id}/errors/{error_record_id}/confirm", response_model=ErrorRecordResultOut)
+def confirm_error(
     session_id: int,
-    payload: ScoreDeductRequest,
+    error_record_id: int,
     _: UserAccount = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return session_service.deduct_score(db, session_id, payload.error_record_id, payload.amount)
+    return session_service.confirm_error_record(db, session_id, error_record_id)
+
+
+@router.post("/{session_id}/errors/{error_record_id}/dismiss", response_model=ErrorRecordResultOut)
+def dismiss_error(
+    session_id: int,
+    error_record_id: int,
+    _: UserAccount = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return session_service.dismiss_error_record(db, session_id, error_record_id)

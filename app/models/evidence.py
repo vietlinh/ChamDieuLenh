@@ -11,10 +11,12 @@ class ErrorRecord(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     session_id: Mapped[int] = mapped_column(Integer, ForeignKey("observation_sessions.id"), nullable=False)
     criterion_id: Mapped[int] = mapped_column(Integer, ForeignKey("criteria.id"), nullable=False)
-    phase: Mapped[str] = mapped_column(Enum("local", "global"), nullable=False)
     category: Mapped[str] = mapped_column(String(50), nullable=False)
     detail: Mapped[str | None] = mapped_column(Text, nullable=True)
     deduction: Mapped[float] = mapped_column(Numeric(5, 2), nullable=False)
+    status: Mapped[str] = mapped_column(
+        Enum("pending", "confirmed", "dismissed"), nullable=False, default="pending"
+    )
     detected_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
 
     session: Mapped["ObservationSession"] = relationship("ObservationSession", back_populates="error_records")
@@ -42,6 +44,23 @@ class SnapshotEvidence(Base):
     file_size_kb: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     error_record: Mapped["ErrorRecord"] = relationship("ErrorRecord", back_populates="snapshot_evidence")
+
+
+class SessionVideo(Base):
+    """Video ghi hình toàn bộ phiên chấm (mỗi phiên tối đa một video)."""
+
+    __tablename__ = "session_videos"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("observation_sessions.id"), nullable=False, unique=True
+    )
+    video_path: Mapped[str] = mapped_column(String(255), nullable=False)
+    duration_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
+    file_size_mb: Mapped[float | None] = mapped_column(Numeric(8, 2), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+
+    session: Mapped["ObservationSession"] = relationship("ObservationSession", back_populates="video")
 
 
 class VideoEvidence(Base):

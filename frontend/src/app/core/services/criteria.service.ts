@@ -5,7 +5,6 @@ import { environment } from '../../../environments/environment';
 import {
   CriteriaCreate,
   CriteriaOut,
-  CriteriaPhase,
   CriteriaUpdate,
 } from '../models';
 
@@ -15,12 +14,10 @@ export class CriteriaService {
   private readonly base = `${environment.apiBaseUrl}/barem/criteria`;
 
   list(
-    phase?: CriteriaPhase | null,
-    marchType?: 'march' | 'attention' | null,
+    marchType?: string | null,
     activeOnly = true,
   ): Observable<CriteriaOut[]> {
     let params = new HttpParams().set('active_only', activeOnly);
-    if (phase) params = params.set('phase', phase);
     if (marchType) params = params.set('march_type', marchType);
     return this.http.get<CriteriaOut[]>(this.base, { params });
   }

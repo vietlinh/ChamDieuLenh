@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import audio, auth, barem, candidates, evidence, misc, sessions
+from app.routers import audio, auth, barem, candidates, evidence, march_types, misc, sessions
 
 app = FastAPI(
     title="Chấm Điều Lệnh API",
@@ -22,6 +22,7 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(candidates.router)
 app.include_router(barem.router)
+app.include_router(march_types.router)
 app.include_router(sessions.router)
 app.include_router(evidence.router)
 app.include_router(audio.router)

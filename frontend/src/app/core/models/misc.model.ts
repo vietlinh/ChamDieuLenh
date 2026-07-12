@@ -1,18 +1,9 @@
 export interface AudioTrackOut {
   id: number;
-  track_type: string;
-  march_type: string;
-  phase: string;
-  practice_mode: string;
+  name: string;
+  note: string | null;
   file_path: string;
   duration_seconds: number;
-  content_key: string;
-  is_active: boolean;
-}
-
-export interface AudioResolveOut {
-  command: AudioTrackOut | null;
-  music: AudioTrackOut | null;
 }
 
 export interface SearchHistoryOut {

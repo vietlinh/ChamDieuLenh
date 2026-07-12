@@ -1,22 +1,20 @@
 from datetime import datetime
-from sqlalchemy import BigInteger, Boolean, DateTime, Enum, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import BigInteger, DateTime, Enum, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 
 
 class AudioTrack(Base):
+    """File âm thanh tự do trong thư viện: chỉ cần tên + ghi chú, không gắn tình huống chấm."""
+
     __tablename__ = "audio_tracks"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    track_type: Mapped[str] = mapped_column(String(50), nullable=False, unique=True)
-    march_type: Mapped[str] = mapped_column(Enum("march", "attention"), nullable=False)
-    phase: Mapped[str] = mapped_column(Enum("local", "global"), nullable=False)
-    practice_mode: Mapped[str] = mapped_column(Enum("exam", "practice"), nullable=False)
+    name: Mapped[str] = mapped_column(String(150), nullable=False)
+    note: Mapped[str | None] = mapped_column(String(255), nullable=True)
     file_path: Mapped[str] = mapped_column(String(255), nullable=False)
     duration_seconds: Mapped[float] = mapped_column(Float, nullable=False)
-    content_key: Mapped[str] = mapped_column(String(100), nullable=False)
-    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
 
 class LogEntry(Base):

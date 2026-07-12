@@ -6,7 +6,7 @@ from fastapi import UploadFile
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.core.exceptions import bad_request, not_found
+from app.core.exceptions import not_found
 from app.models.evidence import ErrorRecord, SnapshotEvidence, VideoEvidence
 
 
@@ -14,8 +14,6 @@ def save_snapshot(db: Session, error_record_id: int, file: UploadFile, session_i
     error = db.query(ErrorRecord).filter(ErrorRecord.id == error_record_id).first()
     if not error:
         raise not_found("ErrorRecord")
-    if error.phase != "local":
-        raise bad_request("Snapshot evidence only applies to local (Làm chậm) phase")
 
     dest_dir = Path(settings.DATA_DIR) / "snapshots" / str(session_id)
     dest_dir.mkdir(parents=True, exist_ok=True)
@@ -29,12 +27,25 @@ def save_snapshot(db: Session, error_record_id: int, file: UploadFile, session_i
 
     relative_path = str(dest_path.relative_to(Path(settings.DATA_DIR)))
 
-    evidence = SnapshotEvidence(
-        error_record_id=error_record_id,
-        image_path=relative_path,
-        file_size_kb=size_kb,
+    # Mỗi lỗi chỉ có một ảnh (unique error_record_id): chụp lại sẽ thay thế ảnh cũ,
+    # phục vụ luồng tự chụp khi ghi lỗi + chụp bổ sung thủ công.
+    evidence = (
+        db.query(SnapshotEvidence).filter(SnapshotEvidence.error_record_id == error_record_id).first()
     )
-    db.add(evidence)
+    if evidence:
+        old_path = Path(settings.DATA_DIR) / evidence.image_path
+        if old_path.is_file() and old_path != dest_path:
+            old_path.unlink(missing_ok=True)
+        evidence.image_path = relative_path
+        evidence.file_size_kb = size_kb
+        evidence.captured_at = datetime.utcnow()
+    else:
+        evidence = SnapshotEvidence(
+            error_record_id=error_record_id,
+            image_path=relative_path,
+            file_size_kb=size_kb,
+        )
+        db.add(evidence)
     db.commit()
     db.refresh(evidence)
     return evidence
@@ -51,8 +62,6 @@ def save_video(
     error = db.query(ErrorRecord).filter(ErrorRecord.id == error_record_id).first()
     if not error:
         raise not_found("ErrorRecord")
-    if error.phase != "global":
-        raise bad_request("Video evidence only applies to global (Tổng hợp) phase")
 
     dest_dir = Path(settings.DATA_DIR) / "videos" / str(session_id)
     dest_dir.mkdir(parents=True, exist_ok=True)

@@ -1,13 +1,13 @@
 import mimetypes
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user, require_admin
 from app.database import get_db
 from app.models.user import UserAccount
-from app.schemas.audio import AudioResolveOut, AudioTrackOut
+from app.schemas.audio import AudioTrackOut
 from app.services import audio_service
 
 router = APIRouter(prefix="/api/audio", tags=["audio"])
@@ -21,30 +21,16 @@ def list_tracks(
     return audio_service.list_tracks(db)
 
 
-@router.get("/resolve", response_model=AudioResolveOut)
-def resolve_tracks(
-    march_type: str = Query(...),
-    phase: str = Query(...),
-    practice_mode: str = Query(...),
-    _: UserAccount = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    return audio_service.resolve_tracks(db, march_type, phase, practice_mode)
-
-
 @router.post("", response_model=AudioTrackOut, status_code=status.HTTP_201_CREATED)
 def upload_track(
-    kind: str = Form(...),
-    march_type: str = Form("march"),
-    phase: str = Form("local"),
-    practice_mode: str = Form("exam"),
-    content_key: str = Form(""),
+    name: str = Form(...),
+    note: str = Form(""),
     duration_seconds: float = Form(0),
     file: UploadFile = File(...),
     _: UserAccount = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    return audio_service.upload_track(db, kind, march_type, phase, practice_mode, content_key, duration_seconds, file)
+    return audio_service.upload_track(db, name, note, duration_seconds, file)
 
 
 @router.delete("/{track_id}", status_code=status.HTTP_204_NO_CONTENT)

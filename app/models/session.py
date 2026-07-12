@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import DateTime, Enum, ForeignKey, Integer
+from sqlalchemy import DateTime, Enum, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -12,11 +12,8 @@ class ObservationSession(Base):
     candidate_id: Mapped[int] = mapped_column(Integer, ForeignKey("candidates.id"), nullable=False)
     user_id: Mapped[int] = mapped_column(Integer, ForeignKey("user_accounts.id"), nullable=False)
     practice_mode: Mapped[str] = mapped_column(Enum("exam", "practice"), nullable=False)
-    march_type: Mapped[str] = mapped_column(Enum("march", "attention"), nullable=False)
+    march_type: Mapped[str] = mapped_column(String(50), ForeignKey("march_types.code"), nullable=False)
     strictness: Mapped[str] = mapped_column(Enum("easy", "normal", "strict"), nullable=False)
-    phase: Mapped[str] = mapped_column(
-        Enum("local", "global", "done", "aborted"), nullable=False, default="local"
-    )
     status: Mapped[str] = mapped_column(
         Enum("running", "passed", "failed", "aborted"), nullable=False, default="running"
     )
@@ -26,6 +23,7 @@ class ObservationSession(Base):
     candidate: Mapped["Candidate"] = relationship("Candidate", back_populates="sessions")
     user: Mapped["UserAccount"] = relationship("UserAccount", back_populates="sessions")
     score: Mapped["Score"] = relationship("Score", back_populates="session", uselist=False, cascade="all, delete-orphan")
+    video: Mapped["SessionVideo"] = relationship("SessionVideo", back_populates="session", uselist=False, cascade="all, delete-orphan")
     error_records: Mapped[list["ErrorRecord"]] = relationship("ErrorRecord", back_populates="session", cascade="all, delete-orphan")
     deduction_logs: Mapped[list["ScoreDeductionLog"]] = relationship("ScoreDeductionLog", back_populates="session", cascade="all, delete-orphan")
     log_entries: Mapped[list["LogEntry"]] = relationship("LogEntry", back_populates="session", cascade="all, delete-orphan")
@@ -34,5 +32,5 @@ class ObservationSession(Base):
 from app.models.candidate import Candidate  # noqa: E402
 from app.models.user import UserAccount  # noqa: E402
 from app.models.score import Score, ScoreDeductionLog  # noqa: E402
-from app.models.evidence import ErrorRecord  # noqa: E402
+from app.models.evidence import ErrorRecord, SessionVideo  # noqa: E402
 from app.models.config import LogEntry  # noqa: E402

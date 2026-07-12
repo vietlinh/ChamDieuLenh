@@ -12,13 +12,12 @@ router = APIRouter(prefix="/api/barem", tags=["barem"])
 
 @router.get("/criteria", response_model=list[CriteriaOut])
 def list_criteria(
-    phase: str | None = Query(None, pattern="^(local|global)$"),
-    march_type: str | None = Query(None, pattern="^(march|attention)$"),
+    march_type: str | None = Query(None, max_length=50),
     active_only: bool = Query(True),
     _: UserAccount = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return criteria_service.list_criteria(db, phase, march_type, active_only)
+    return criteria_service.list_criteria(db, march_type, active_only)
 
 
 @router.post("/criteria", response_model=CriteriaOut, status_code=status.HTTP_201_CREATED)

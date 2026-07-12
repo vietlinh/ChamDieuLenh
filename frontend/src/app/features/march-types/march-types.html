@@ -1,0 +1,75 @@
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Loại động tác</h1>
+    <p class="page-subtitle">Danh mục loại động tác điều lệnh dùng cho phiên chấm, barem và thư viện nhạc</p>
+  </div>
+  <p-button label="Thêm loại động tác" icon="pi pi-plus" (onClick)="openCreate()" />
+</div>
+
+<div class="card">
+  <p-table [value]="items()" [loading]="loading()" styleClass="p-datatable-sm" [rowHover]="true">
+    <ng-template pTemplate="header">
+      <tr>
+        <th style="width: 6rem" class="text-right">Thứ tự</th>
+        <th style="width: 12rem">Mã</th>
+        <th>Tên hiển thị</th>
+        <th style="width: 8rem">Kích hoạt</th>
+        <th style="width: 7rem"></th>
+      </tr>
+    </ng-template>
+    <ng-template pTemplate="body" let-m>
+      <tr>
+        <td class="text-right">{{ m.sort_order }}</td>
+        <td class="mono">{{ m.code }}</td>
+        <td class="fw-600">{{ m.label }}</td>
+        <td>
+          <p-tag [value]="m.is_active ? 'Có' : 'Không'" [severity]="m.is_active ? 'success' : 'secondary'" />
+        </td>
+        <td class="text-right">
+          <p-button icon="pi pi-pencil" [text]="true" [rounded]="true" size="small" (onClick)="openEdit(m)" />
+          <p-button icon="pi pi-trash" [text]="true" [rounded]="true" size="small" severity="danger" (onClick)="remove(m)" />
+        </td>
+      </tr>
+    </ng-template>
+    <ng-template pTemplate="emptymessage">
+      <tr><td colspan="5" class="empty-cell">Chưa có loại động tác nào.</td></tr>
+    </ng-template>
+  </p-table>
+</div>
+
+<p-dialog
+  [header]="editingId() ? 'Cập nhật loại động tác' : 'Thêm loại động tác'"
+  [(visible)]="dialogVisible"
+  [modal]="true"
+  [style]="{ width: '520px' }"
+  [draggable]="false"
+>
+  <form [formGroup]="form" class="grid-form">
+    <div class="field col-6">
+      <label>Mã <span class="req">*</span></label>
+      <input pInputText formControlName="code" placeholder="VD: salute" fluid />
+      @if (editingId()) {
+        <small class="text-muted">Mã không thể sửa vì dữ liệu cũ và tên file nhạc tham chiếu theo mã.</small>
+      } @else {
+        <small class="text-muted">Chữ thường không dấu, số và dấu gạch dưới; bắt đầu bằng chữ.</small>
+      }
+    </div>
+    <div class="field col-6">
+      <label>Thứ tự hiển thị</label>
+      <p-inputnumber formControlName="sort_order" [min]="0" [useGrouping]="false" fluid />
+    </div>
+    <div class="field col-12">
+      <label>Tên hiển thị <span class="req">*</span></label>
+      <input pInputText formControlName="label" placeholder="VD: Chào điều lệnh" fluid />
+    </div>
+    <div class="field col-12 inline-field">
+      <p-toggleswitch formControlName="is_active" inputId="mtActive" />
+      <label for="mtActive">Đang sử dụng</label>
+    </div>
+  </form>
+
+  <ng-template pTemplate="footer">
+    <p-button label="Huỷ" severity="secondary" [text]="true" (onClick)="dialogVisible.set(false)" />
+    <p-button label="Lưu" icon="pi pi-check" [loading]="saving()" (onClick)="save()" />
+  </ng-template>
+</p-dialog>

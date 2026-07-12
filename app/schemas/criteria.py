@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import Literal
 from pydantic import BaseModel, Field
 
 
@@ -7,9 +6,9 @@ class CriteriaCreate(BaseModel):
     content: str
     action: str = Field(..., max_length=100)
     weight: float = Field(..., gt=0, le=100)
-    phase: Literal["local", "global"]
     category: str = Field(..., max_length=50)
-    march_type: Literal["march", "attention", "both"] = "both"
+    # None = áp dụng cho mọi loại động tác; ngược lại là code trong bảng march_types.
+    march_type: str | None = Field(None, max_length=50)
     is_active: bool = True
 
 
@@ -17,9 +16,8 @@ class CriteriaUpdate(BaseModel):
     content: str | None = None
     action: str | None = Field(None, max_length=100)
     weight: float | None = Field(None, gt=0, le=100)
-    phase: Literal["local", "global"] | None = None
     category: str | None = Field(None, max_length=50)
-    march_type: Literal["march", "attention", "both"] | None = None
+    march_type: str | None = Field(None, max_length=50)
     is_active: bool | None = None
 
 
@@ -28,9 +26,8 @@ class CriteriaOut(BaseModel):
     content: str
     action: str
     weight: float
-    phase: str
     category: str
-    march_type: str
+    march_type: str | None
     is_active: bool
     created_at: datetime
     updated_at: datetime

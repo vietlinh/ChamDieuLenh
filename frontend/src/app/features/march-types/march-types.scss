@@ -1,0 +1,66 @@
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.fw-600 {
+  font-weight: 600;
+}
+
+.mono {
+  font-family: var(--font-mono, monospace);
+}
+
+.text-right {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.empty-cell {
+  text-align: center;
+  padding: 2rem;
+  color: var(--p-text-muted-color);
+}
+
+.grid-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding-top: 0.5rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+
+  label {
+    font-weight: 600;
+    font-size: 0.86rem;
+  }
+
+  .req {
+    color: var(--p-red-500);
+  }
+
+  &.inline-field {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.6rem;
+
+    label {
+      margin: 0;
+    }
+  }
+}
+
+.col-12 { flex: 0 0 100%; }
+.col-6 { flex: 1 1 calc(50% - 0.5rem); }
+
+@media (max-width: 560px) {
+  .col-6 { flex: 0 0 100%; }
+}

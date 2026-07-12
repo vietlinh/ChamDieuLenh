@@ -4,16 +4,11 @@ import { DecimalPipe } from '@angular/common';
 import { TableModule } from 'primeng/table';
 import { Button } from 'primeng/button';
 import { InputText } from 'primeng/inputtext';
-import { SelectButton } from 'primeng/selectbutton';
-import { Tag } from 'primeng/tag';
 import { Dialog } from 'primeng/dialog';
 import { Card } from 'primeng/card';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { AudioService } from '../../core/services/audio.service';
 import { AudioTrackOut } from '../../core/models';
-import { MARCH_TYPE_LABELS, PHASE_LABELS, PRACTICE_MODE_LABELS, label } from '../../shared/labels';
-
-type TrackKind = 'command' | 'music';
 
 @Component({
   selector: 'app-audio-library',
@@ -23,8 +18,6 @@ type TrackKind = 'command' | 'music';
     TableModule,
     Button,
     InputText,
-    SelectButton,
-    Tag,
     Dialog,
     Card,
   ],
@@ -39,41 +32,17 @@ export class AudioLibrary {
   readonly items = signal<AudioTrackOut[]>([]);
   readonly loading = signal(false);
 
-  // Dialog thêm/thay file
+  // Dialog thêm file
   readonly dialogVisible = signal(false);
   readonly saving = signal(false);
-  kind: TrackKind = 'music';
-  marchType = 'march';
-  phase = 'local';
-  practiceMode = 'exam';
-  contentKey = '';
+  name = '';
+  note = '';
   selectedFile: File | null = null;
-
-  readonly kindOptions = [
-    { label: 'Nhạc', value: 'music' as TrackKind },
-    { label: 'Câu lệnh "Nghiêm. Đi đều bước"', value: 'command' as TrackKind },
-  ];
-  readonly marchOptions = [
-    { label: 'Đi đều', value: 'march' },
-    { label: 'Nghiêm / Nghỉ', value: 'attention' },
-  ];
-  readonly phaseOptions = [
-    { label: 'Làm chậm', value: 'local' },
-    { label: 'Tổng hợp', value: 'global' },
-  ];
-  readonly modeOptions = [
-    { label: 'Kiểm tra', value: 'exam' },
-    { label: 'Luyện tập', value: 'practice' },
-  ];
 
   // Nghe thử
   private previewAudio: HTMLAudioElement | null = null;
   private previewUrl: string | null = null;
   readonly previewingId = signal<number | null>(null);
-
-  readonly marchLabel = (v: string) => label(MARCH_TYPE_LABELS, v);
-  readonly phaseLabel = (v: string) => label(PHASE_LABELS, v);
-  readonly modeLabel = (v: string) => label(PRACTICE_MODE_LABELS, v);
 
   constructor() {
     this.load();
@@ -90,16 +59,9 @@ export class AudioLibrary {
     });
   }
 
-  isCommand(t: AudioTrackOut): boolean {
-    return t.track_type === 'command';
-  }
-
   openDialog(): void {
-    this.kind = 'music';
-    this.marchType = 'march';
-    this.phase = 'local';
-    this.practiceMode = 'exam';
-    this.contentKey = '';
+    this.name = '';
+    this.note = '';
     this.selectedFile = null;
     this.dialogVisible.set(true);
   }
@@ -107,9 +69,21 @@ export class AudioLibrary {
   onFileChange(event: Event): void {
     const input = event.target as HTMLInputElement;
     this.selectedFile = input.files?.[0] ?? null;
+    // Gợi ý tên từ tên file nếu người dùng chưa nhập.
+    if (this.selectedFile && !this.name.trim()) {
+      this.name = this.selectedFile.name.replace(/\.[^.]+$/, '');
+    }
   }
 
   save(): void {
+    if (!this.name.trim()) {
+      this.messages.add({
+        severity: 'warn',
+        summary: 'Thiếu tên',
+        detail: 'Nhập tên hiển thị cho file nhạc.',
+      });
+      return;
+    }
     if (!this.selectedFile) {
       this.messages.add({
         severity: 'warn',
@@ -122,21 +96,19 @@ export class AudioLibrary {
     const file = this.selectedFile;
     // Đọc thời lượng file trước khi upload để lưu duration_seconds.
     this.readDuration(file).then((duration) => {
-      this.api
-        .upload(this.kind, this.marchType, this.phase, this.practiceMode, this.contentKey, duration, file)
-        .subscribe({
-          next: () => {
-            this.saving.set(false);
-            this.dialogVisible.set(false);
-            this.messages.add({
-              severity: 'success',
-              summary: 'Đã lưu',
-              detail: 'File âm thanh đã được cập nhật cho tình huống này.',
-            });
-            this.load();
-          },
-          error: () => this.saving.set(false),
-        });
+      this.api.upload(this.name.trim(), this.note.trim(), duration, file).subscribe({
+        next: () => {
+          this.saving.set(false);
+          this.dialogVisible.set(false);
+          this.messages.add({
+            severity: 'success',
+            summary: 'Đã lưu',
+            detail: 'File âm thanh đã được thêm vào thư viện.',
+          });
+          this.load();
+        },
+        error: () => this.saving.set(false),
+      });
     });
   }
 
@@ -187,7 +159,7 @@ export class AudioLibrary {
   remove(track: AudioTrackOut): void {
     this.confirm.confirm({
       header: 'Xóa file âm thanh',
-      message: `Xóa file cho tình huống "${track.track_type}"?`,
+      message: `Xóa "${track.name}" khỏi thư viện?`,
       icon: 'pi pi-trash',
       acceptLabel: 'Xóa',
       rejectLabel: 'Hủy',

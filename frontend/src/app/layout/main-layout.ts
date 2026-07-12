@@ -62,6 +62,7 @@ export class MainLayout {
     { label: 'Tổng quan', icon: 'pi pi-home', route: '/dashboard' },
     { label: 'Thí sinh', icon: 'pi pi-users', route: '/candidates' },
     { label: 'Barem tiêu chí', icon: 'pi pi-sliders-h', route: '/barem' },
+    { label: 'Loại động tác', icon: 'pi pi-list-check', route: '/march-types', adminOnly: true },
     { label: 'Chấm điểm', icon: 'pi pi-video', route: '/scoring' },
     { label: 'Lịch sử & Kết quả', icon: 'pi pi-history', route: '/sessions' },
     { label: 'Âm thanh', icon: 'pi pi-volume-up', route: '/audio', adminOnly: true },

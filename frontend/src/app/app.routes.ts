@@ -46,6 +46,13 @@ export const routes: Routes = [
           import('./features/barem/barem').then((m) => m.Barem),
       },
       {
+        path: 'march-types',
+        title: 'Loại động tác',
+        canActivate: [adminGuard],
+        loadComponent: () =>
+          import('./features/march-types/march-types').then((m) => m.MarchTypes),
+      },
+      {
         path: 'scoring',
         title: 'Chấm điểm',
         loadComponent: () =>

@@ -9,16 +9,7 @@
 <div class="card">
   <div class="filter-bar">
     <p-select
-      [options]="phaseFilterOptions"
-      [ngModel]="filterPhase()"
-      (ngModelChange)="onFilterPhase($event)"
-      optionLabel="label"
-      optionValue="value"
-      placeholder="Giai đoạn"
-      styleClass="filter-select"
-    />
-    <p-select
-      [options]="marchFilterOptions"
+      [options]="marchFilterOptions()"
       [ngModel]="filterMarch()"
       (ngModelChange)="onFilterMarch($event)"
       optionLabel="label"
@@ -40,7 +31,6 @@
         <th style="width: 9rem">Động tác</th>
         <th>Nội dung tiêu chí</th>
         <th style="width: 8rem">Nhóm</th>
-        <th style="width: 7rem">Giai đoạn</th>
         <th style="width: 8rem">Áp dụng</th>
         <th style="width: 6rem" class="text-right">Trọng số</th>
         <th style="width: 6rem">Dùng</th>
@@ -52,9 +42,6 @@
         <td class="fw-600">{{ c.action }}</td>
         <td>{{ c.content }}</td>
         <td>{{ c.category }}</td>
-        <td>
-          <p-tag [value]="c.phase === 'local' ? 'Cục bộ' : 'Tổng thể'" [severity]="c.phase === 'local' ? 'info' : 'warn'" />
-        </td>
         <td>{{ marchLabel(c.march_type) }}</td>
         <td class="text-right fw-600">{{ c.weight | number: '1.0-2' }}</td>
         <td>
@@ -67,7 +54,7 @@
       </tr>
     </ng-template>
     <ng-template pTemplate="emptymessage">
-      <tr><td colspan="8" class="empty-cell">Không có tiêu chí nào.</td></tr>
+      <tr><td colspan="7" class="empty-cell">Không có tiêu chí nào.</td></tr>
     </ng-template>
   </p-table>
 </div>
@@ -97,13 +84,9 @@
       <label>Trọng số (điểm trừ tối đa) <span class="req">*</span></label>
       <p-inputnumber formControlName="weight" [min]="0.01" [max]="100" [minFractionDigits]="0" [maxFractionDigits]="2" fluid />
     </div>
-    <div class="field col-6">
-      <label>Giai đoạn <span class="req">*</span></label>
-      <p-select [options]="phaseOptions" formControlName="phase" optionLabel="label" optionValue="value" fluid />
-    </div>
     <div class="field col-12">
       <label>Áp dụng cho động tác</label>
-      <p-selectbutton [options]="marchTypeOptions" formControlName="march_type" optionLabel="label" optionValue="value" />
+      <p-selectbutton [options]="marchTypeOptions()" formControlName="march_type" optionLabel="label" optionValue="value" />
     </div>
     <div class="field col-12 inline-field">
       <p-toggleswitch formControlName="is_active" inputId="isActive" />

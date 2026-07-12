@@ -1,11 +1,10 @@
-export type CriteriaPhase = 'local' | 'global';
-export type MarchType = 'march' | 'attention' | 'both';
+/** Mã loại động tác lấy từ bảng march_types; null = áp dụng cho mọi loại. */
+export type MarchType = string | null;
 
 export interface CriteriaCreate {
   content: string;
   action: string;
   weight: number;
-  phase: CriteriaPhase;
   category: string;
   march_type: MarchType;
   is_active: boolean;
@@ -15,9 +14,8 @@ export interface CriteriaUpdate {
   content?: string | null;
   action?: string | null;
   weight?: number | null;
-  phase?: CriteriaPhase | null;
   category?: string | null;
-  march_type?: MarchType | null;
+  march_type?: MarchType;
   is_active?: boolean | null;
 }
 
@@ -26,7 +24,6 @@ export interface CriteriaOut {
   content: string;
   action: string;
   weight: number;
-  phase: CriteriaPhase;
   category: string;
   march_type: MarchType;
   is_active: boolean;

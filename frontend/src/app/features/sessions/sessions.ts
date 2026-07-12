@@ -8,9 +8,9 @@ import { Tag } from 'primeng/tag';
 import { Select } from 'primeng/select';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { SessionService } from '../../core/services/session.service';
+import { MarchTypeService } from '../../core/services/march-type.service';
 import { SessionOut } from '../../core/models';
 import {
-  MARCH_TYPE_LABELS,
   PRACTICE_MODE_LABELS,
   SESSION_STATUS_LABELS,
   label,
@@ -26,6 +26,7 @@ import {
 })
 export class Sessions {
   private readonly api = inject(SessionService);
+  readonly marchTypes = inject(MarchTypeService);
   private readonly router = inject(Router);
   private readonly confirm = inject(ConfirmationService);
   private readonly messages = inject(MessageService);
@@ -45,10 +46,11 @@ export class Sessions {
   readonly statusSeverity = sessionStatusSeverity;
   readonly scoreSeverity = scoreSeverity;
   readonly statusLabel = (v: string) => label(SESSION_STATUS_LABELS, v);
-  readonly marchLabel = (v: string) => label(MARCH_TYPE_LABELS, v);
+  readonly marchLabel = (v: string) => this.marchTypes.label(v);
   readonly modeLabel = (v: string) => label(PRACTICE_MODE_LABELS, v);
 
   constructor() {
+    this.marchTypes.ensureLoaded();
     this.load();
   }
 

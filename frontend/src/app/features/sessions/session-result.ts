@@ -13,9 +13,9 @@ import { Dialog } from 'primeng/dialog';
 import { MessageService } from 'primeng/api';
 import { SessionService } from '../../core/services/session.service';
 import { EvidenceService } from '../../core/services/evidence.service';
+import { MarchTypeService } from '../../core/services/march-type.service';
 import { ErrorRecordOut, SessionResultOut } from '../../core/models';
 import {
-  MARCH_TYPE_LABELS,
   PRACTICE_MODE_LABELS,
   SESSION_STATUS_LABELS,
   STRICTNESS_LABELS,
@@ -44,6 +44,7 @@ import {
 export class SessionResult {
   private readonly api = inject(SessionService);
   private readonly evidenceApi = inject(EvidenceService);
+  readonly marchTypes = inject(MarchTypeService);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly messages = inject(MessageService);
   private readonly router = inject(Router);
@@ -66,19 +67,17 @@ export class SessionResult {
   readonly totalDeducted = computed(() => {
     const d = this.data();
     if (!d) return 0;
-    return [...d.local_errors, ...d.global_errors].reduce(
-      (sum, e) => sum + e.deduction,
-      0,
-    );
+    return d.errors.reduce((sum, e) => sum + e.deduction, 0);
   });
 
   readonly statusSeverity = sessionStatusSeverity;
   readonly statusLabel = (v: string) => label(SESSION_STATUS_LABELS, v);
-  readonly marchLabel = (v: string) => label(MARCH_TYPE_LABELS, v);
+  readonly marchLabel = (v: string) => this.marchTypes.label(v);
   readonly modeLabel = (v: string) => label(PRACTICE_MODE_LABELS, v);
   readonly strictLabel = (v: string) => label(STRICTNESS_LABELS, v);
 
   constructor() {
+    this.marchTypes.ensureLoaded();
     effect(() => {
       const idNum = Number(this.id());
       if (!Number.isNaN(idNum)) {
@@ -98,13 +97,20 @@ export class SessionResult {
     });
   }
 
-  /** Mở ảnh snapshot (lỗi Làm chậm) hoặc video clip (lỗi Tổng hợp) của một lỗi. */
-  openEvidence(e: ErrorRecordOut): void {
-    if (e.snapshot_id) {
+  /** Mở ảnh snapshot minh chứng của một lỗi. */
+  openEvidence(e: ErrorRecordOut, type: 'image' | 'video'): void {
+    if (type === 'image' && e.snapshot_id) {
       this.showEvidence('image', this.evidenceApi.fetchSnapshotFile(e.snapshot_id));
-    } else if (e.video_id) {
+    } else if (type === 'video' && e.video_id) {
       this.showEvidence('video', this.evidenceApi.fetchVideoFile(e.video_id));
     }
+  }
+
+  /** Mở video ghi hình toàn bộ phiên thi. */
+  openSessionVideo(): void {
+    const d = this.data();
+    if (!d?.video) return;
+    this.showEvidence('video', this.api.fetchSessionVideoFile(d.session.id));
   }
 
   private showEvidence(type: 'image' | 'video', fetcher: ReturnType<EvidenceService['fetchSnapshotFile']>): void {

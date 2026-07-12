@@ -159,7 +159,7 @@ def export_excel(db: Session, scope: str) -> tuple[BytesIO, str]:
             ])
     elif scope == "sessions":
         ws.title = "Kết quả chấm"
-        ws.append(["ID", "Thí sinh", "Mã", "Chế độ", "Động tác", "Khắt khe", "Pha", "Trạng thái", "Điểm", "Bắt đầu", "Kết thúc"])
+        ws.append(["ID", "Thí sinh", "Mã", "Chế độ", "Động tác", "Khắt khe", "Trạng thái", "Điểm", "Bắt đầu", "Kết thúc"])
         sessions = (
             db.query(ObservationSession)
             .options(
@@ -177,7 +177,6 @@ def export_excel(db: Session, scope: str) -> tuple[BytesIO, str]:
                 s.practice_mode,
                 s.march_type,
                 s.strictness,
-                s.phase,
                 s.status,
                 float(s.score.value) if s.score else None,
                 s.started_at.strftime("%Y-%m-%d %H:%M:%S") if s.started_at else "",
@@ -185,9 +184,9 @@ def export_excel(db: Session, scope: str) -> tuple[BytesIO, str]:
             ])
     elif scope == "criteria":
         ws.title = "Barem"
-        ws.append(["ID", "Nội dung", "Động tác lỗi", "Điểm trừ", "Pha", "Nhóm", "Loại động tác", "Kích hoạt"])
+        ws.append(["ID", "Nội dung", "Động tác lỗi", "Điểm trừ", "Nhóm", "Loại động tác", "Kích hoạt"])
         for cr in db.query(Criteria).all():
-            ws.append([cr.id, cr.content, cr.action, float(cr.weight), cr.phase, cr.category, cr.march_type, cr.is_active])
+            ws.append([cr.id, cr.content, cr.action, float(cr.weight), cr.category, cr.march_type or "all", cr.is_active])
     else:  # logs
         ws.title = "Log vận hành"
         ws.append(["ID", "Mức", "Nguồn", "Nội dung", "Phiên", "User", "Chế độ", "Thời điểm"])

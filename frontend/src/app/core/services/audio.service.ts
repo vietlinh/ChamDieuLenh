@@ -1,8 +1,8 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { AudioResolveOut, AudioTrackOut } from '../models';
+import { AudioTrackOut } from '../models';
 
 @Injectable({ providedIn: 'root' })
 export class AudioService {
@@ -13,29 +13,15 @@ export class AudioService {
     return this.http.get<AudioTrackOut[]>(this.base);
   }
 
-  resolve(marchType: string, phase: string, practiceMode: string): Observable<AudioResolveOut> {
-    const params = new HttpParams()
-      .set('march_type', marchType)
-      .set('phase', phase)
-      .set('practice_mode', practiceMode);
-    return this.http.get<AudioResolveOut>(`${this.base}/resolve`, { params });
-  }
-
   upload(
-    kind: 'command' | 'music',
-    marchType: string,
-    phase: string,
-    practiceMode: string,
-    contentKey: string,
+    name: string,
+    note: string,
     durationSeconds: number,
     file: File,
   ): Observable<AudioTrackOut> {
     const form = new FormData();
-    form.append('kind', kind);
-    form.append('march_type', marchType);
-    form.append('phase', phase);
-    form.append('practice_mode', practiceMode);
-    form.append('content_key', contentKey);
+    form.append('name', name);
+    form.append('note', note);
     form.append('duration_seconds', String(durationSeconds));
     form.append('file', file, file.name);
     return this.http.post<AudioTrackOut>(this.base, form);
