@@ -59,21 +59,25 @@ app/
 │   ├── security.py      # JWT, bcrypt
 │   ├── deps.py          # get_current_user, require_admin
 │   └── exceptions.py    # HTTP exception helpers
-├── models/              # SQLAlchemy ORM (17 bảng)
+├── models/              # SQLAlchemy ORM (19 bảng)
 │   ├── user.py          # persons, user_accounts, token_blacklist
 │   ├── candidate.py     # candidates, soldiers, officers
 │   ├── session.py       # observation_sessions
 │   ├── score.py         # scores, score_deduction_logs
-│   ├── evidence.py      # error_records, snapshot/video_evidences
+│   ├── evidence.py      # error_records, snapshot/video_evidences, session_videos
 │   ├── criteria.py      # criteria (barem)
+│   ├── march_type.py    # march_types (loại động tác)
 │   └── config.py        # audio_tracks, log_entries, search_history, user_feedbacks
 ├── schemas/             # Pydantic request/response models
 ├── routers/             # API endpoints
 │   ├── auth.py          # /api/auth/*
 │   ├── candidates.py    # /api/candidates/*
 │   ├── barem.py         # /api/barem/criteria/*
+│   ├── march_types.py   # /api/march-types/*   (ghi cần quyền admin)
 │   ├── sessions.py      # /api/sessions/*
-│   └── evidence.py      # /api/evidence/*
+│   ├── evidence.py      # /api/evidence/*
+│   ├── audio.py         # /api/audio/*         (ghi cần quyền admin)
+│   └── misc.py          # /api/search, /api/feedback, /api/logs, /api/export
 ├── services/            # Business logic
 └── utils/
     └── excel_importer.py
@@ -81,29 +85,85 @@ app/
 
 ## Danh sách API Endpoints
 
+> Tất cả endpoint (trừ `login`, `register`, `reset-password`, `/health`) yêu cầu Bearer token.
+> Các dòng đánh dấu **admin** cần tài khoản `role = admin`.
+
+### Xác thực
 | Method | Endpoint | Chức năng |
 |--------|----------|-----------|
 | POST | /api/auth/register | Đăng ký tài khoản |
 | POST | /api/auth/login | Đăng nhập → JWT |
 | POST | /api/auth/logout | Đăng xuất (blacklist token) |
-| PUT | /api/auth/change-password | Đổi mật khẩu |
-| POST | /api/auth/reset-password | Reset mật khẩu |
-| GET | /api/candidates | Danh sách thí sinh (full-text search) |
+| PUT | /api/auth/change-password | Đổi mật khẩu (cần đăng nhập) |
+| POST | /api/auth/reset-password | Reset mật khẩu (xác minh username + họ tên) |
+
+### Thí sinh
+| Method | Endpoint | Chức năng |
+|--------|----------|-----------|
+| GET | /api/candidates | Danh sách thí sinh (tìm gần đúng theo tên/mã/đơn vị, phân trang) |
 | POST | /api/candidates/import | Preview import Excel |
 | POST | /api/candidates/import/confirm | Xác nhận import |
 | POST | /api/candidates | Tạo thí sinh mới |
 | PUT | /api/candidates/{id} | Cập nhật thí sinh |
 | DELETE | /api/candidates/{id} | Xoá mềm thí sinh |
-| GET | /api/barem/criteria | Lấy danh sách barem |
+
+### Barem tiêu chí
+| Method | Endpoint | Chức năng |
+|--------|----------|-----------|
+| GET | /api/barem/criteria | Danh sách barem (lọc theo loại động tác) |
 | POST | /api/barem/criteria | Thêm tiêu chí |
 | PUT | /api/barem/criteria/{id} | Sửa tiêu chí |
 | DELETE | /api/barem/criteria/{id} | Xoá mềm tiêu chí |
-| POST | /api/sessions | Tạo phiên chấm |
-| GET | /api/sessions | Lịch sử phiên chấm |
-| GET | /api/sessions/{id}/result | Kết quả đầy đủ phiên chấm |
+
+### Loại động tác
+| Method | Endpoint | Chức năng |
+|--------|----------|-----------|
+| GET | /api/march-types | Danh sách loại động tác |
+| POST | /api/march-types | Thêm loại động tác — **admin** |
+| PUT | /api/march-types/{id} | Sửa loại động tác — **admin** |
+| DELETE | /api/march-types/{id} | Xoá / ngừng kích hoạt — **admin** |
+
+### Phiên chấm
+| Method | Endpoint | Chức năng |
+|--------|----------|-----------|
+| POST | /api/sessions | Tạo phiên chấm (exam khởi tạo 100 điểm) |
+| GET | /api/sessions | Lịch sử phiên chấm (lọc trạng thái, phân trang) |
+| GET | /api/sessions/{id}/result | Kết quả đầy đủ (điểm, lỗi, minh chứng, video) |
 | DELETE | /api/sessions/{id} | Xoá phiên chấm |
-| POST | /api/sessions/{id}/errors | Ghi nhận lỗi |
-| POST | /api/sessions/{id}/score/deduct | Trừ điểm |
-| POST | /api/evidence/snapshot | Upload ảnh minh chứng |
-| POST | /api/evidence/video | Upload video minh chứng |
-| GET | /api/evidence/{id} | Lấy đường dẫn minh chứng |
+| POST | /api/sessions/{id}/complete | Kết thúc phiên (chốt đạt/không đạt) |
+| POST | /api/sessions/{id}/abort | Huỷ phiên đang chấm |
+| POST | /api/sessions/{id}/errors | Ghi nhận lỗi (điểm trừ = trọng số barem, tuỳ chọn auto_confirm) |
+| POST | /api/sessions/{id}/errors/{error_id}/confirm | Xác nhận lỗi → trừ điểm (chế độ thi) |
+| POST | /api/sessions/{id}/errors/{error_id}/dismiss | Bỏ qua lỗi (không trừ điểm) |
+| POST | /api/sessions/{id}/video | Upload video ghi hình toàn phiên |
+| GET | /api/sessions/{id}/video/file | Tải video toàn phiên |
+
+### Minh chứng
+| Method | Endpoint | Chức năng |
+|--------|----------|-----------|
+| POST | /api/evidence/snapshot | Upload ảnh minh chứng cho một lỗi |
+| POST | /api/evidence/video | Upload video minh chứng cho một lỗi |
+| GET | /api/evidence/snapshot/{id}/file | Tải ảnh minh chứng |
+| GET | /api/evidence/video/{id}/file | Tải video minh chứng |
+| GET | /api/evidence/{id} | Lấy metadata/đường dẫn minh chứng |
+
+### Âm thanh
+| Method | Endpoint | Chức năng |
+|--------|----------|-----------|
+| GET | /api/audio | Danh sách bản nhạc |
+| POST | /api/audio | Upload bản nhạc — **admin** |
+| DELETE | /api/audio/{id} | Xoá bản nhạc — **admin** |
+| GET | /api/audio/{id}/file | Phát/tải file nhạc |
+
+### Tiện ích
+| Method | Endpoint | Chức năng |
+|--------|----------|-----------|
+| GET | /api/search/history | Lịch sử tìm kiếm theo màn hình |
+| POST | /api/search/history | Lưu từ khoá tìm kiếm |
+| DELETE | /api/search/history/{id} | Xoá một từ khoá |
+| DELETE | /api/search/history | Xoá toàn bộ lịch sử (theo màn hình) |
+| POST | /api/feedback | Gửi phản hồi/góp ý |
+| GET | /api/feedback | Danh sách phản hồi — **admin** |
+| GET | /api/logs | Nhật ký vận hành — **admin** |
+| GET | /api/export | Xuất Excel (candidates/sessions/criteria/logs) — **admin** |
+| GET | /health | Kiểm tra tình trạng service |

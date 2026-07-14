@@ -36,44 +36,53 @@ npm run build
 
 ## Đăng nhập
 
-Hệ thống dùng JWT (Bearer token). Tạo tài khoản qua API `POST /api/auth/register`
-hoặc dùng tài khoản đã có, rồi đăng nhập tại màn hình `/login`. Token được lưu ở
-`localStorage` và tự đính kèm vào mọi request qua HTTP interceptor.
+Hệ thống dùng JWT (Bearer token). Đăng ký tài khoản tại màn hình `/register`
+(hoặc API `POST /api/auth/register`), quên mật khẩu thì dùng `/reset-password`,
+rồi đăng nhập tại `/login`. Token được lưu ở `localStorage` và tự đính kèm vào
+mọi request qua HTTP interceptor.
 
 ## Cấu trúc
 
 ```
 src/app/
 ├── app.config.ts            # providers: HttpClient + interceptors, PrimeNG/Aura, zoneless, router
-├── app.routes.ts            # route lazy-load + auth guard
+├── app.routes.ts            # route lazy-load + guard (auth / guest / admin)
 ├── app.ts                   # root: <p-toast> + <p-confirmdialog> + <router-outlet>
 ├── core/
 │   ├── models/              # interface khớp schema Pydantic backend
-│   ├── services/            # AuthService (signal) + Candidate/Criteria/Session/Evidence API
+│   ├── services/            # AuthService (signal) + Candidate/Criteria/MarchType/Session/Evidence/Audio/Misc API
 │   ├── interceptors/        # auth (gắn token) + error (toast + auto-logout 401)
-│   └── guards/              # authGuard / guestGuard
+│   └── guards/              # authGuard / guestGuard / adminGuard
 ├── layout/
 │   └── main-layout.*        # sidebar + topbar + menu user + dialog đổi mật khẩu
 ├── shared/
 │   └── labels.ts            # dịch enum sang tiếng Việt + severity helper
 └── features/
-    ├── auth/login.*         # đăng nhập
+    ├── auth/                # login, register, reset-password
     ├── dashboard/           # thẻ thống kê + phiên gần đây
     ├── candidates/          # CRUD thí sinh + import Excel (preview/confirm)
-    ├── barem/               # CRUD tiêu chí + lọc giai đoạn/động tác
-    ├── scoring/             # phiên chấm: camera webcam + ghi lỗi + trừ điểm
-    └── sessions/            # lịch sử + trang kết quả chi tiết (minh chứng)
+    ├── barem/               # CRUD tiêu chí + lọc theo loại động tác
+    ├── march-types/         # CRUD loại động tác (admin)
+    ├── scoring/             # phiên chấm: 2 camera + ghi hình toàn phiên + ghi lỗi + trừ điểm
+    ├── sessions/            # lịch sử + trang kết quả chi tiết (minh chứng)
+    ├── audio/               # thư viện âm thanh đi đều (admin)
+    └── logs/                # nhật ký vận hành + xuất Excel (admin)
 ```
 
 ## Ghi chú nghiệp vụ
 
-- **Chế độ Thi (exam):** phiên bắt đầu 100 điểm, mỗi lỗi được ghi nhận sẽ tự gọi
-  API trừ điểm theo trọng số barem; điểm < 50 → phiên `failed` (không đạt).
+- **Chế độ Thi (exam):** phiên bắt đầu 100 điểm; mỗi lỗi khi được xác nhận sẽ trừ
+  điểm theo trọng số barem (điểm trừ do backend quyết định, client không gửi lên);
+  điểm < 50 → phiên `failed` (không đạt).
 - **Chế độ Luyện tập (practice):** chỉ ghi nhận lỗi, không tính điểm.
-- **Giai đoạn lỗi:** `local` (từng động tác) và `global` (toàn bài).
-- **Camera/AI:** trang Chấm điểm có khung camera dùng `getUserMedia` để quan sát
-  và chụp ảnh minh chứng (canvas → upload). Khung đã sẵn sàng để **tích hợp module
-  AI nhận diện động tác** sau này (badge "AI: chưa kết nối").
+- **Tiêu chí barem:** áp dụng theo **loại động tác** (`march_type`); để trống =
+  áp dụng cho mọi loại. Mỗi tiêu chí có trọng số (điểm trừ), nhóm (`category`) và
+  tên động tác lỗi (`action`).
+- **Camera:** trang Chấm điểm mở tối đa **2 nguồn hình (trái/phải)** qua
+  `getUserMedia`, chụp ảnh minh chứng (canvas → upload) và **tự ghi hình toàn bộ
+  phiên** để tải lên khi kết thúc.
+- **Phân quyền:** tài khoản `admin` mới thấy các mục Loại động tác, Âm thanh,
+  Nhật ký & Xuất dữ liệu (bảo vệ bằng `adminGuard`).
 
 ## Đặc điểm kỹ thuật
 
