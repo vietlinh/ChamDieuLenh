@@ -31,22 +31,29 @@ class SessionOut(BaseModel):
 
 
 class ErrorRecordCreate(BaseModel):
-    criterion_id: int
+    # NULL = "mốc lỗi": người chấm bấm phím đánh dấu thời điểm, chưa chọn tiêu chí.
+    # Tiêu chí sẽ được gán ở khâu review sau khi thí sinh thi xong.
+    criterion_id: int | None = None
     detail: str | None = None
-    # True: ghi lỗi và trừ điểm ngay trong một transaction (người chấm ghi thủ công).
-    # False: tạo bản ghi pending chờ người chấm xác nhận (luồng AI phát hiện).
+    # Giây tính từ lúc bấm nút quay video của phiên.
+    offset_seconds: float | None = Field(None, ge=0)
+    # True: ghi lỗi và trừ điểm ngay trong một transaction (chỉ khi đã có criterion_id).
+    # False: tạo bản ghi pending chờ khâu review.
     auto_confirm: bool = True
 
 
 class ErrorRecordOut(BaseModel):
     id: int
     session_id: int
-    criterion_id: int
-    category: str
+    # NULL khi là mốc lỗi chưa gán tiêu chí barem.
+    criterion_id: int | None = None
+    category: str | None = None
+    criterion_action: str | None = None
     detail: str | None
     deduction: float
     status: Literal["pending", "confirmed", "dismissed"]
     detected_at: datetime
+    offset_seconds: float | None = None
     has_snapshot: bool = False
     has_video: bool = False
     snapshot_id: int | None = None
@@ -54,6 +61,25 @@ class ErrorRecordOut(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class SessionReviewItem(BaseModel):
+    """Quyết định của người chấm cho một mốc lỗi ở khâu review."""
+
+    error_record_id: int
+    # NULL = bỏ qua mốc này (không tính lỗi, không trừ điểm).
+    criterion_id: int | None = None
+    detail: str | None = None
+
+
+class SessionReviewIn(BaseModel):
+    """Chốt toàn bộ mốc lỗi của phiên trong một transaction rồi (tuỳ chọn) kết thúc phiên.
+
+    Mốc đang pending mà không có trong `items` được coi là bỏ qua.
+    """
+
+    items: list[SessionReviewItem] = Field(default_factory=list)
+    complete: bool = True
 
 
 class ScoreOut(BaseModel):

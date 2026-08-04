@@ -30,25 +30,45 @@ export interface SessionOut {
 export type ErrorRecordStatus = 'pending' | 'confirmed' | 'dismissed';
 
 export interface ErrorRecordCreate {
-  criterion_id: number;
+  /** null = mốc lỗi: đánh dấu thời điểm trước, gán tiêu chí barem ở khâu review. */
+  criterion_id?: number | null;
   detail?: string | null;
-  /** true: ghi lỗi + trừ điểm ngay (server tra weight từ barem); false: chờ người chấm duyệt. */
+  /** Giây tính từ lúc bấm nút quay video của phiên. */
+  offset_seconds?: number | null;
+  /** true: ghi lỗi + trừ điểm ngay (server tra weight từ barem); false: chờ khâu review. */
   auto_confirm?: boolean;
 }
 
 export interface ErrorRecordOut {
   id: number;
   session_id: number;
-  criterion_id: number;
-  category: string;
+  /** null khi là mốc lỗi chưa gán tiêu chí. */
+  criterion_id: number | null;
+  category: string | null;
+  criterion_action: string | null;
   detail: string | null;
   deduction: number;
   status: ErrorRecordStatus;
   detected_at: string;
+  offset_seconds: number | null;
   has_snapshot: boolean;
   has_video: boolean;
   snapshot_id: number | null;
   video_id: number | null;
+}
+
+/** Quyết định của người chấm cho một mốc lỗi ở khâu review. */
+export interface SessionReviewItem {
+  error_record_id: number;
+  /** null = bỏ qua mốc này (không tính lỗi, không trừ điểm). */
+  criterion_id: number | null;
+  detail?: string | null;
+}
+
+export interface SessionReviewIn {
+  items: SessionReviewItem[];
+  /** true: chốt điểm xong kết thúc luôn phiên chấm. */
+  complete: boolean;
 }
 
 export interface ScoreOut {

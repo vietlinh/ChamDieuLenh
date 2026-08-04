@@ -8,6 +8,7 @@ import {
   SessionCreate,
   SessionOut,
   SessionResultOut,
+  SessionReviewIn,
   SessionVideoOut,
 } from '../models';
 
@@ -44,6 +45,20 @@ export class SessionService {
 
   addError(sessionId: number, payload: ErrorRecordCreate): Observable<ErrorRecordResultOut> {
     return this.http.post<ErrorRecordResultOut>(`${this.base}/${sessionId}/errors`, payload);
+  }
+
+  /** Đánh dấu một mốc lỗi tại thời điểm đang quan sát (chưa gán tiêu chí barem). */
+  addMarker(sessionId: number, offsetSeconds: number): Observable<ErrorRecordResultOut> {
+    return this.addError(sessionId, {
+      criterion_id: null,
+      offset_seconds: offsetSeconds,
+      auto_confirm: false,
+    });
+  }
+
+  /** Chốt khâu review: gán tiêu chí cho từng mốc lỗi, trừ điểm và kết thúc phiên. */
+  review(sessionId: number, payload: SessionReviewIn): Observable<SessionResultOut> {
+    return this.http.post<SessionResultOut>(`${this.base}/${sessionId}/review`, payload);
   }
 
   confirmError(sessionId: number, errorRecordId: number): Observable<ErrorRecordResultOut> {

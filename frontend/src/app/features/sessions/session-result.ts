@@ -64,11 +64,24 @@ export class SessionResult {
 
   readonly score = computed(() => this.data()?.score?.value ?? null);
   readonly scoreSev = computed(() => scoreSeverity(this.score()));
-  readonly totalDeducted = computed(() => {
-    const d = this.data();
-    if (!d) return 0;
-    return d.errors.reduce((sum, e) => sum + e.deduction, 0);
-  });
+  /** Chỉ lỗi đã chốt ở khâu review; mốc bị bỏ qua không phải lỗi của thí sinh. */
+  readonly countedErrors = computed(
+    () => this.data()?.errors.filter((e) => e.status === 'confirmed') ?? [],
+  );
+  readonly skippedCount = computed(
+    () => this.data()?.errors.filter((e) => e.status !== 'confirmed').length ?? 0,
+  );
+  readonly totalDeducted = computed(() =>
+    this.countedErrors().reduce((sum, e) => sum + e.deduction, 0),
+  );
+
+  /** Giây trong video bài thi → mm:ss, để đối chiếu nhanh với bản ghi. */
+  readonly clock = (seconds: number | null): string => {
+    if (seconds == null) return '—';
+    const s = Math.max(0, Math.floor(seconds));
+    const mins = Math.floor(s / 60);
+    return `${String(mins).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  };
 
   readonly statusSeverity = sessionStatusSeverity;
   readonly statusLabel = (v: string) => label(SESSION_STATUS_LABELS, v);

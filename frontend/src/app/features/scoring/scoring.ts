@@ -18,7 +18,6 @@ import { InputText } from 'primeng/inputtext';
 import { Tag } from 'primeng/tag';
 import { Card } from 'primeng/card';
 import { Knob } from 'primeng/knob';
-import { Divider } from 'primeng/divider';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { CandidateService } from '../../core/services/candidate.service';
 import { CriteriaService } from '../../core/services/criteria.service';
@@ -29,10 +28,10 @@ import {
   AudioTrackOut,
   CandidateOut,
   CriteriaOut,
-  ErrorRecordOut,
   PracticeMode,
   SessionMarchType,
   SessionOut,
+  SessionReviewItem,
   Strictness,
 } from '../../core/models';
 import { MarchTypeService } from '../../core/services/march-type.service';
@@ -43,8 +42,34 @@ import {
   scoreSeverity,
 } from '../../shared/labels';
 
-type Stage = 'setup' | 'active';
+type Stage = 'setup' | 'active' | 'review';
 type CameraSide = 'left' | 'right';
+
+/**
+ * Một "mốc lỗi": người chấm bấm phím tại thời điểm quan sát thấy lỗi.
+ * Tiêu chí barem và điểm trừ chỉ được gán ở bước review sau khi thi xong.
+ */
+interface MarkRow {
+  /** Khoá cục bộ, ổn định trong suốt vòng đời hàng (dùng cho @for track). */
+  key: number;
+  /** Id bản ghi lỗi trên server; null khi request tạo mốc chưa xong hoặc lỗi mạng. */
+  errorId: number | null;
+  /** Giây tính từ lúc bấm nút quay video. */
+  offset: number;
+  markedAt: Date;
+  /** Ảnh đóng băng tại thời điểm bấm, xem nhanh ở bước review. */
+  snapshotUrl: string | null;
+  criterionId: number | null;
+  detail: string;
+  /** Người chấm đánh dấu bỏ qua mốc này (bấm nhầm / không phải lỗi). */
+  skipped: boolean;
+  saveFailed: boolean;
+}
+
+/** Số giây tua lùi trước mốc lỗi khi xem lại, để thấy cả động tác dẫn tới lỗi. */
+const REPLAY_PRE_ROLL = 2;
+/** Chặn bấm phím dội (giữ phím / bấm liên tiếp quá nhanh). */
+const MARK_COOLDOWN_MS = 300;
 
 @Component({
   selector: 'app-scoring',
@@ -59,10 +84,10 @@ type CameraSide = 'left' | 'right';
     Tag,
     Card,
     Knob,
-    Divider,
   ],
   templateUrl: './scoring.html',
   styleUrl: './scoring.scss',
+  host: { '(document:keydown)': 'onKeyDown($event)' },
 })
 export class Scoring {
   private readonly candidateApi = inject(CandidateService);
@@ -79,6 +104,8 @@ export class Scoring {
     viewChild<ElementRef<HTMLVideoElement>>('videoLeftRef');
   private readonly videoRightEl =
     viewChild<ElementRef<HTMLVideoElement>>('videoRightRef');
+  private readonly replayEl =
+    viewChild<ElementRef<HTMLVideoElement>>('replayRef');
 
   readonly stage = signal<Stage>('setup');
 
@@ -105,11 +132,13 @@ export class Scoring {
   // ----- Active state -----
   readonly session = signal<SessionOut | null>(null);
   readonly criteria = signal<CriteriaOut[]>([]);
-  readonly errors = signal<ErrorRecordOut[]>([]);
-  readonly currentScore = signal<number>(100);
-  readonly isFailed = signal(false);
-  readonly savingError = signal(false);
+  readonly marks = signal<MarkRow[]>([]);
   readonly finishing = signal(false);
+  private markKeySeq = 0;
+  private lastMarkMs = 0;
+  /** Ảnh đóng băng đang chờ (có thể xong sau khi server trả id mốc lỗi). */
+  private pendingFrames = new Map<number, Promise<Blob | null>>();
+  private objectUrls: string[] = [];
 
   // ----- Camera (2 nguồn trái/phải, UC-11.1) -----
   readonly cameraDevices = signal<MediaDeviceInfo[]>([]);
@@ -126,10 +155,17 @@ export class Scoring {
     { label: 'Camera phải', value: 'right' as CameraSide },
   ];
 
-  // ----- Ghi hình toàn bộ phiên (tự chạy khi camera bật, upload lúc kết thúc) -----
+  // ----- Ghi hình bài thi + đồng hồ đếm từ lúc bấm nút quay -----
   private recorder: MediaRecorder | null = null;
   private recordedChunks: Blob[] = [];
-  private sessionStartMs = 0;
+  private recordStartMs = 0;
+  private tickHandle: ReturnType<typeof setInterval> | null = null;
+  readonly recording = signal(false);
+  readonly elapsedMs = signal(0);
+  /** Đồng hồ hiển thị: đếm từ lúc bấm nút quay, giữ nguyên số cuối khi dừng. */
+  readonly elapsedLabel = computed(() => formatClock(this.elapsedMs() / 1000));
+  readonly recordedUrl = signal<string | null>(null);
+  readonly recordedDuration = signal(0);
 
   // ----- Âm thanh: chọn nhạc từ thư viện và phát (UC-11.3) -----
   readonly audioPlaying = signal(false);
@@ -138,23 +174,36 @@ export class Scoring {
   private audioEl: HTMLAudioElement | null = null;
   private audioUrls: string[] = [];
 
-  // form ghi lỗi
-  selectedCriterionId: number | null = null;
-  deduction = 1;
-  detail = '';
-
   readonly isExam = computed(() => this.session()?.practice_mode === 'exam');
-  readonly totalDeducted = computed(() =>
-    this.errors()
-      .filter((e) => e.status === 'confirmed')
-      .reduce((sum, e) => sum + e.deduction, 0),
+  /** Mốc mới nhất lên đầu khi đang quan sát, để người chấm thấy ngay phản hồi. */
+  readonly marksDesc = computed(() => [...this.marks()].reverse());
+  private readonly criteriaById = computed(
+    () => new Map(this.criteria().map((c) => [c.id, c])),
   );
-  readonly scoreSev = computed(() => scoreSeverity(this.currentScore()));
-  readonly latestError = computed(() => this.errors()[0] ?? null);
+
+  readonly countedMarks = computed(() =>
+    this.marks().filter((m) => !m.skipped && m.criterionId != null),
+  );
+  readonly unassignedCount = computed(
+    () => this.marks().filter((m) => !m.skipped && m.criterionId == null).length,
+  );
+  readonly totalDeducted = computed(() =>
+    this.countedMarks().reduce(
+      (sum, m) => sum + (this.criteriaById().get(m.criterionId!)?.weight ?? 0),
+      0,
+    ),
+  );
+  /** Điểm tạm tính phía client; server vẫn là nơi chốt điểm chính thức. */
+  readonly provisionalScore = computed(() =>
+    Math.max(0, 100 - this.totalDeducted()),
+  );
+  readonly willFail = computed(() => this.isExam() && this.provisionalScore() < 50);
+  readonly scoreSev = computed(() => scoreSeverity(this.provisionalScore()));
 
   readonly modeLabel = (v: string) => label(PRACTICE_MODE_LABELS, v);
   readonly marchLabel = (v: string) => this.marchTypes.label(v);
   readonly strictLabel = (v: string) => label(STRICTNESS_LABELS, v);
+  readonly clock = formatClock;
 
   constructor() {
     this.marchTypes.ensureLoaded();
@@ -200,10 +249,8 @@ export class Scoring {
       .subscribe({
         next: (s) => {
           this.session.set(s);
-          this.currentScore.set(s.score ?? 100);
-          this.isFailed.set(false);
-          this.errors.set([]);
-          this.sessionStartMs = Date.now();
+          this.marks.set([]);
+          this.elapsedMs.set(0);
           this.loadCriteria(s.march_type);
           this.stage.set('active');
           this.creating.set(false);
@@ -218,73 +265,306 @@ export class Scoring {
     });
   }
 
-  onCriterionChange(id: number | null): void {
-    const c = this.criteria().find((x) => x.id === id);
-    if (c) {
-      this.deduction = c.weight;
+  // ===== Bước 1: quan sát và bấm phím đánh dấu mốc lỗi =====
+
+  /** Space đánh dấu lỗi khi đang quay; bỏ qua nếu con trỏ đang ở ô nhập liệu. */
+  onKeyDown(event: KeyboardEvent): void {
+    if (event.code !== 'Space' && event.key !== ' ') return;
+    if (this.stage() !== 'active' || !this.recording()) return;
+    const el = event.target as HTMLElement | null;
+    if (el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) {
+      return;
+    }
+    // Chặn Space cuộn trang / kích hoạt lại nút đang focus (nút "Bắt đầu quay").
+    event.preventDefault();
+    if (event.repeat) return;
+    this.markError();
+  }
+
+  /** Ghi một mốc lỗi tại thời điểm hiện tại của bài thi. */
+  markError(): void {
+    const sess = this.session();
+    if (!sess || !this.recording()) return;
+    const now = Date.now();
+    if (now - this.lastMarkMs < MARK_COOLDOWN_MS) return;
+    this.lastMarkMs = now;
+
+    const offset = (now - this.recordStartMs) / 1000;
+    // Đóng băng khung hình NGAY lúc bấm (drawImage đồng bộ) — sát thời điểm phạm lỗi
+    // nhất; live stream vẫn chạy, việc upload chạy nền.
+    const frame = this.grabFrame();
+    const row: MarkRow = {
+      key: ++this.markKeySeq,
+      errorId: null,
+      offset,
+      markedAt: new Date(now),
+      snapshotUrl: null,
+      criterionId: null,
+      detail: '',
+      skipped: false,
+      saveFailed: false,
+    };
+    this.marks.update((list) => [...list, row]);
+    this.pendingFrames.set(row.key, frame);
+    frame.then((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      this.objectUrls.push(url);
+      this.patchMark(row.key, { snapshotUrl: url });
+    });
+    this.saveMark(row.key);
+  }
+
+  /** Tạo bản ghi mốc lỗi trên server rồi đính ảnh minh chứng (chạy nền). */
+  private saveMark(key: number): Promise<void> {
+    const sess = this.session();
+    const row = this.marks().find((m) => m.key === key);
+    if (!sess || !row || row.errorId != null) return Promise.resolve();
+    return new Promise((resolve) => {
+      this.sessionApi.addMarker(sess.id, row.offset).subscribe({
+        next: (res) => {
+          this.patchMark(key, { errorId: res.error.id, saveFailed: false });
+          this.attachSnapshot(key, res.error.id, sess.id);
+          resolve();
+        },
+        error: () => {
+          this.patchMark(key, { saveFailed: true });
+          resolve();
+        },
+      });
+    });
+  }
+
+  private attachSnapshot(key: number, errorId: number, sessionId: number): void {
+    const frame = this.pendingFrames.get(key);
+    if (!frame) return;
+    this.pendingFrames.delete(key);
+    frame.then((blob) => {
+      if (!blob) return;
+      this.evidenceApi.uploadSnapshot(errorId, sessionId, blob).subscribe({
+        error: () => {
+          /* Mất ảnh minh chứng không được chặn việc chấm; mốc lỗi vẫn còn. */
+        },
+      });
+    });
+  }
+
+  private patchMark(key: number, patch: Partial<MarkRow>): void {
+    this.marks.update((list) =>
+      list.map((m) => (m.key === key ? { ...m, ...patch } : m)),
+    );
+  }
+
+  // ===== Ghi hình + đồng hồ =====
+
+  /** Bấm nút quay: bắt đầu ghi hình bài thi và chạy đồng hồ đếm. */
+  startRecording(): void {
+    if (this.recording()) return;
+    if (!this.cameraOn()) {
+      this.messages.add({
+        severity: 'warn',
+        summary: 'Camera chưa bật',
+        detail: 'Phiên vẫn chấm được nhưng sẽ không có video và ảnh minh chứng.',
+        life: 5000,
+      });
+    }
+    this.recordStartMs = Date.now();
+    this.elapsedMs.set(0);
+    this.recordedChunks = [];
+    this.setRecordedUrl(null);
+    this.startMediaRecorder();
+    this.recording.set(true);
+    this.tickHandle = setInterval(
+      () => this.elapsedMs.set(Date.now() - this.recordStartMs),
+      200,
+    );
+    // Nhả focus khỏi nút vừa bấm để Space không kích hoạt lại chính nút đó.
+    (document.activeElement as HTMLElement | null)?.blur();
+    this.messages.add({
+      severity: 'info',
+      summary: 'Bắt đầu ghi hình',
+      detail: 'Bấm phím Space mỗi khi thấy lỗi — chọn tiêu chí barem sau khi thi xong.',
+      life: 5000,
+    });
+  }
+
+  /** Kết thúc bài thi: dừng quay, dừng camera và chuyển sang bước review. */
+  async stopRecordingAndReview(): Promise<void> {
+    if (!this.recording()) return;
+    this.recording.set(false);
+    if (this.tickHandle) {
+      clearInterval(this.tickHandle);
+      this.tickHandle = null;
+    }
+    this.recordedDuration.set(this.elapsedMs() / 1000);
+    this.stopAudio();
+    await this.stopMediaRecorder();
+    this.stopCameras();
+
+    const blob = this.recordedBlob();
+    this.setRecordedUrl(blob ? URL.createObjectURL(blob) : null);
+
+    // Mốc lưu hụt (mất mạng lúc bấm) được thử lại trước khi người chấm gán barem.
+    await Promise.all(
+      this.marks().filter((m) => m.errorId == null).map((m) => this.saveMark(m.key)),
+    );
+    this.stage.set('review');
+  }
+
+  private startMediaRecorder(): void {
+    const stream = this.captureStream();
+    if (!stream) return;
+    try {
+      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+        ? 'video/webm;codecs=vp9'
+        : 'video/webm';
+      this.recorder = new MediaRecorder(stream, { mimeType });
+      this.recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) this.recordedChunks.push(ev.data);
+      };
+      this.recorder.start(1000);
+    } catch {
+      // Trình duyệt không hỗ trợ ghi hình — phiên vẫn chấm bình thường, chỉ không có video.
     }
   }
 
-  recordError(): void {
+  /** Dừng ghi hình nhưng GIỮ dữ liệu đã thu để review và upload lúc kết thúc. */
+  private stopMediaRecorder(): Promise<void> {
+    return new Promise((resolve) => {
+      const recorder = this.recorder;
+      this.recorder = null;
+      if (!recorder || recorder.state === 'inactive') {
+        resolve();
+        return;
+      }
+      recorder.onstop = () => resolve();
+      recorder.stop();
+    });
+  }
+
+  private recordedBlob(): Blob | null {
+    if (!this.recordedChunks.length) return null;
+    return new Blob(this.recordedChunks, { type: 'video/webm' });
+  }
+
+  private setRecordedUrl(url: string | null): void {
+    const old = this.recordedUrl();
+    if (old) URL.revokeObjectURL(old);
+    if (url) this.objectUrls.push(url);
+    this.recordedUrl.set(url);
+  }
+
+  // ===== Bước 2: review, gán tiêu chí barem cho từng mốc lỗi =====
+
+  /** Tua bản ghi về ngay trước mốc lỗi để xem lại khoảnh khắc đó. */
+  replayMark(row: MarkRow): void {
+    const el = this.replayEl()?.nativeElement;
+    if (!el) return;
+    el.currentTime = Math.max(0, row.offset - REPLAY_PRE_ROLL);
+    void el.play();
+  }
+
+  onMarkCriterionChange(row: MarkRow, criterionId: number | null): void {
+    this.patchMark(row.key, { criterionId, skipped: criterionId ? false : row.skipped });
+  }
+
+  onMarkDetailChange(row: MarkRow, detail: string): void {
+    this.patchMark(row.key, { detail });
+  }
+
+  toggleSkip(row: MarkRow): void {
+    this.patchMark(row.key, { skipped: !row.skipped });
+  }
+
+  markDeduction(row: MarkRow): number | null {
+    if (row.criterionId == null) return null;
+    return this.criteriaById().get(row.criterionId)?.weight ?? null;
+  }
+
+  /** Chốt toàn bộ mốc lỗi: upload video, gửi barem đã gán, kết thúc phiên. */
+  finalizeReview(): void {
     const sess = this.session();
-    const crit = this.criteria().find((c) => c.id === this.selectedCriterionId);
-    if (!sess || !crit) {
+    if (!sess) return;
+    if (this.unassignedCount() > 0) {
       this.messages.add({
         severity: 'warn',
-        summary: 'Thiếu thông tin',
-        detail: 'Chọn tiêu chí lỗi trước khi ghi nhận.',
+        summary: 'Còn mốc chưa xử lý',
+        detail: `${this.unassignedCount()} mốc lỗi chưa chọn tiêu chí. Chọn tiêu chí hoặc đánh dấu bỏ qua.`,
+        life: 5000,
       });
       return;
     }
-    this.savingError.set(true);
-    // Đóng băng khung hình camera NGAY lúc bấm (drawImage đồng bộ) — sát thời điểm
-    // phạm lỗi nhất; live stream vẫn chạy, còn upload chạy nền sau khi có ID lỗi.
-    const frame = this.grabFrame();
-    // Ghi lỗi và trừ điểm gộp trong một request; server tự tra điểm trừ từ barem.
-    this.sessionApi
-      .addError(sess.id, {
-        criterion_id: crit.id,
-        detail: this.detail || null,
-        auto_confirm: true,
-      })
-      .subscribe({
-        next: (res) => {
-          this.errors.update((list) => [res.error, ...list]);
-          this.attachAutoSnapshot(res.error.id, frame);
-          if (res.score) {
-            this.currentScore.set(res.score.value);
-            this.isFailed.set(res.score.is_failed);
-            if (res.score.is_failed) {
-              this.session.update((s) => (s ? { ...s, status: 'failed' } : s));
-              this.stopAudio();
-              this.messages.add({
-                severity: 'error',
-                summary: 'Không đạt',
-                detail: 'Điểm dưới 50 — thí sinh không đạt, phiên chấm kết thúc sớm.',
-                life: 6000,
-              });
-            }
-          }
-          this.afterError();
-        },
-        error: () => this.savingError.set(false),
-      });
+    this.confirm.confirm({
+      header: 'Chốt điểm & kết thúc phiên',
+      message: this.isExam()
+        ? `Chốt ${this.countedMarks().length} lỗi, điểm dự kiến ${this.provisionalScore()}. Sau khi chốt không sửa được nữa.`
+        : `Chốt ${this.countedMarks().length} lỗi cho phiên luyện tập này?`,
+      icon: 'pi pi-flag',
+      acceptLabel: 'Chốt điểm & kết thúc',
+      rejectLabel: 'Xem lại',
+      accept: () => void this.submitReview(sess.id),
+    });
   }
 
-  private afterError(): void {
-    this.savingError.set(false);
-    this.detail = '';
-    this.selectedCriterionId = null;
-    this.messages.add({
-      severity: 'success',
-      summary: 'Đã ghi nhận',
-      detail: 'Lỗi đã được ghi vào phiên chấm.',
+  private async submitReview(sessionId: number): Promise<void> {
+    this.finishing.set(true);
+    const dropped = this.marks().filter((m) => m.errorId == null && !m.skipped).length;
+    if (dropped > 0) {
+      this.messages.add({
+        severity: 'warn',
+        summary: 'Có mốc không lưu được',
+        detail: `${dropped} mốc lỗi không gửi được lên server và sẽ không được tính điểm.`,
+        life: 6000,
+      });
+    }
+    await this.uploadSessionVideo(sessionId);
+
+    const items: SessionReviewItem[] = this.marks()
+      .filter((m) => m.errorId != null)
+      .map((m) => ({
+        error_record_id: m.errorId!,
+        criterion_id: m.skipped ? null : m.criterionId,
+        detail: m.detail.trim() || null,
+      }));
+
+    this.sessionApi.review(sessionId, { items, complete: true }).subscribe({
+      next: () => {
+        this.finishing.set(false);
+        this.router.navigate(['/sessions', sessionId]);
+      },
+      error: () => this.finishing.set(false),
     });
+  }
+
+  /** Chốt video đã ghi và upload thành "video bài thi" của phiên. */
+  private async uploadSessionVideo(sessionId: number): Promise<void> {
+    const blob = this.recordedBlob();
+    if (!blob || blob.size === 0) return;
+    try {
+      await firstValueFrom(
+        this.sessionApi.uploadSessionVideo(sessionId, this.recordedDuration(), blob),
+      );
+      this.recordedChunks = [];
+    } catch {
+      this.messages.add({
+        severity: 'warn',
+        summary: 'Không lưu được video bài thi',
+        detail: 'Kết quả chấm vẫn được lưu, nhưng video ghi hình upload thất bại.',
+      });
+    }
   }
 
   // ----- Camera (2 nguồn) -----
   async toggleCamera(): Promise<void> {
     if (this.cameraOn()) {
+      if (this.recording()) {
+        this.messages.add({
+          severity: 'warn',
+          summary: 'Đang ghi hình',
+          detail: 'Kết thúc bài thi trước khi tắt camera.',
+        });
+        return;
+      }
       this.stopCameras();
       return;
     }
@@ -343,8 +623,6 @@ export class Scoring {
         this.rightStream = stream;
         this.rightOn.set(true);
       }
-      // Camera có tín hiệu trong lúc phiên đang chấm → tự ghi hình video bài thi.
-      this.startSessionRecording();
     } catch {
       if (side === 'left') {
         this.messages.add({
@@ -357,8 +635,6 @@ export class Scoring {
   }
 
   private stopCameras(): void {
-    // Dừng ghi hình trước khi ngắt track; dữ liệu đã thu vẫn giữ để upload lúc kết thúc.
-    void this.stopSessionRecording();
     this.leftStream?.getTracks().forEach((t) => t.stop());
     this.rightStream?.getTracks().forEach((t) => t.stop());
     this.leftStream = null;
@@ -398,112 +674,6 @@ export class Scoring {
     if (!ctx) return Promise.resolve(null);
     ctx.drawImage(el, 0, 0, canvas.width, canvas.height);
     return new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/png'));
-  }
-
-  /** Gắn ảnh đã đóng băng lúc ghi lỗi vào bản ghi vừa tạo (chạy nền, không chặn chấm). */
-  private attachAutoSnapshot(errorId: number, frame: Promise<Blob | null>): void {
-    const sess = this.session();
-    if (!sess) return;
-    frame.then((blob) => {
-      if (!blob) return;
-      this.evidenceApi.uploadSnapshot(errorId, sess.id, blob).subscribe(() => {
-        this.errors.update((list) =>
-          list.map((e) => (e.id === errorId ? { ...e, has_snapshot: true } : e)),
-        );
-      });
-    });
-  }
-
-  /** Chụp thủ công khung hình hiện tại cho lỗi mới nhất (chụp lại/bổ sung, UC-12.1). */
-  captureSnapshot(): void {
-    const sess = this.session();
-    const lastError = this.latestError();
-    if (!sess || !lastError) {
-      this.messages.add({
-        severity: 'warn',
-        summary: 'Chưa có lỗi',
-        detail: 'Ghi nhận lỗi trước, rồi mới chụp minh chứng.',
-      });
-      return;
-    }
-    if (!this.cameraOn()) {
-      this.messages.add({
-        severity: 'warn',
-        summary: 'Camera tắt',
-        detail: 'Bật camera để chụp minh chứng.',
-      });
-      return;
-    }
-    this.grabFrame().then((blob) => {
-      if (!blob) return;
-      this.evidenceApi
-        .uploadSnapshot(lastError.id, sess.id, blob)
-        .subscribe(() => {
-          this.errors.update((list) =>
-            list.map((e) =>
-              e.id === lastError.id ? { ...e, has_snapshot: true } : e,
-            ),
-          );
-          this.messages.add({
-            severity: 'success',
-            summary: 'Đã lưu minh chứng',
-            detail: 'Ảnh chụp đã gắn vào lỗi mới nhất (thay ảnh cũ nếu có).',
-          });
-        });
-    });
-  }
-
-  // ----- Ghi hình toàn bộ phiên (video bài thi) -----
-  /** Bắt đầu ghi hình khi phiên đang chấm và camera có tín hiệu; gọi lại vô hại. */
-  private startSessionRecording(): void {
-    if (this.stage() !== 'active') return;
-    if (this.recorder && this.recorder.state !== 'inactive') return;
-    const stream = this.captureStream();
-    if (!stream) return;
-    try {
-      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-        ? 'video/webm;codecs=vp9'
-        : 'video/webm';
-      this.recorder = new MediaRecorder(stream, { mimeType });
-      this.recorder.ondataavailable = (ev) => {
-        if (ev.data.size > 0) this.recordedChunks.push(ev.data);
-      };
-      this.recorder.start(1000);
-    } catch {
-      // Trình duyệt không hỗ trợ ghi hình — phiên vẫn chấm bình thường, chỉ không có video.
-    }
-  }
-
-  /** Dừng ghi hình nhưng GIỮ dữ liệu đã thu để upload lúc kết thúc phiên. */
-  private stopSessionRecording(): Promise<void> {
-    return new Promise((resolve) => {
-      const recorder = this.recorder;
-      this.recorder = null;
-      if (!recorder || recorder.state === 'inactive') {
-        resolve();
-        return;
-      }
-      recorder.onstop = () => resolve();
-      recorder.stop();
-    });
-  }
-
-  /** Chốt video đã ghi và upload thành "video bài thi" của phiên. */
-  private async uploadSessionVideo(sessionId: number): Promise<void> {
-    await this.stopSessionRecording();
-    const blob = new Blob(this.recordedChunks, { type: 'video/webm' });
-    this.recordedChunks = [];
-    if (blob.size === 0) return;
-    const duration = Math.max(0, (Date.now() - this.sessionStartMs) / 1000);
-    try {
-      await firstValueFrom(this.sessionApi.uploadSessionVideo(sessionId, duration, blob));
-    } catch {
-      this.messages.add({
-        severity: 'warn',
-        summary: 'Không lưu được video bài thi',
-        detail: 'Kết quả chấm vẫn được lưu, nhưng video ghi hình upload thất bại.',
-      });
-    }
   }
 
   // ----- Âm thanh: người chấm tự chọn bản nhạc trong thư viện và phát -----
@@ -557,47 +727,13 @@ export class Scoring {
     this.audioPlaying.set(false);
   }
 
-  // ----- Kết thúc / hủy phiên -----
-  finishSession(): void {
-    const sess = this.session();
-    if (!sess) return;
-    // Phiên đã tự kết thúc (trượt sớm) thì chỉ điều hướng sang kết quả.
-    if (sess.status !== 'running') {
-      void this.cleanupAndGo(sess.id);
-      return;
-    }
-    this.confirm.confirm({
-      header: 'Kết thúc phiên chấm',
-      message: 'Bạn muốn kết thúc và xem kết quả phiên chấm này?',
-      icon: 'pi pi-flag',
-      acceptLabel: 'Kết thúc & xem kết quả',
-      rejectLabel: 'Ở lại',
-      accept: () => {
-        this.finishing.set(true);
-        this.sessionApi.complete(sess.id).subscribe({
-          next: () => void this.cleanupAndGo(sess.id),
-          error: () => this.finishing.set(false),
-        });
-      },
-    });
-  }
-
-  /** Dừng mọi thứ, upload video bài thi (nếu có) rồi mới chuyển sang trang kết quả. */
-  private async cleanupAndGo(sessionId: number): Promise<void> {
-    this.finishing.set(true);
-    this.stopAudio();
-    await this.uploadSessionVideo(sessionId);
-    this.stopCameras();
-    this.finishing.set(false);
-    this.router.navigate(['/sessions', sessionId]);
-  }
-
+  // ----- Hủy phiên -----
   resetToSetup(): void {
     const sess = this.session();
     if (sess && sess.status === 'running') {
       this.confirm.confirm({
         header: 'Hủy phiên chấm',
-        message: 'Phiên đang chấm sẽ bị hủy (không lưu kết quả). Tiếp tục?',
+        message: 'Phiên đang chấm sẽ bị hủy (không lưu điểm, không lưu video). Tiếp tục?',
         icon: 'pi pi-exclamation-triangle',
         acceptLabel: 'Hủy phiên',
         rejectLabel: 'Ở lại',
@@ -615,16 +751,45 @@ export class Scoring {
 
   private doReset(): void {
     this.stopAudio();
+    if (this.tickHandle) {
+      clearInterval(this.tickHandle);
+      this.tickHandle = null;
+    }
+    this.recording.set(false);
+    void this.stopMediaRecorder();
     this.stopCameras();
+    this.releaseObjectUrls();
     // Hủy phiên thì bỏ luôn video đã ghi dở.
     this.recordedChunks = [];
+    this.recordedUrl.set(null);
+    this.pendingFrames.clear();
     this.session.set(null);
-    this.errors.set([]);
+    this.marks.set([]);
+    this.elapsedMs.set(0);
     this.stage.set('setup');
+  }
+
+  private releaseObjectUrls(): void {
+    this.objectUrls.forEach((u) => URL.revokeObjectURL(u));
+    this.objectUrls = [];
   }
 
   ngOnDestroy(): void {
     this.stopAudio();
+    if (this.tickHandle) clearInterval(this.tickHandle);
+    void this.stopMediaRecorder();
     this.stopCameras();
+    this.releaseObjectUrls();
   }
+}
+
+/** Định dạng giây thành mm:ss (hoặc h:mm:ss khi bài thi dài hơn 1 giờ). */
+function formatClock(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  const mm = String(mins).padStart(2, '0');
+  const ss = String(secs).padStart(2, '0');
+  return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
 }

@@ -27,8 +27,8 @@ def save_snapshot(db: Session, error_record_id: int, file: UploadFile, session_i
 
     relative_path = str(dest_path.relative_to(Path(settings.DATA_DIR)))
 
-    # Mỗi lỗi chỉ có một ảnh (unique error_record_id): chụp lại sẽ thay thế ảnh cũ,
-    # phục vụ luồng tự chụp khi ghi lỗi + chụp bổ sung thủ công.
+    # Mỗi lỗi chỉ có một ảnh (unique error_record_id): chụp lại sẽ thay thế ảnh cũ.
+    # Ảnh được đóng băng ngay lúc người chấm bấm phím đánh dấu mốc lỗi.
     evidence = (
         db.query(SnapshotEvidence).filter(SnapshotEvidence.error_record_id == error_record_id).first()
     )

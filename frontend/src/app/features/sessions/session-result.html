@@ -97,13 +97,17 @@
   <p-card styleClass="mt-card">
     <ng-template pTemplate="header">
       <div class="block-head">
-        <span class="block-title"><i class="pi pi-flag"></i> Lỗi đã ghi nhận ({{ d.errors.length }})</span>
+        <span class="block-title"><i class="pi pi-flag"></i> Lỗi đã ghi nhận ({{ countedErrors().length }})</span>
+        @if (skippedCount() > 0) {
+          <small class="text-muted">{{ skippedCount() }} mốc đánh dấu bị bỏ qua khi review</small>
+        }
       </div>
     </ng-template>
-    <p-table [value]="d.errors" styleClass="p-datatable-sm">
+    <p-table [value]="countedErrors()" styleClass="p-datatable-sm">
       <ng-template pTemplate="header">
         <tr>
-          <th>Nhóm</th>
+          <th style="width: 6.5rem">Phút thứ</th>
+          <th>Tiêu chí barem</th>
           <th>Chi tiết</th>
           <th style="width: 7rem" class="text-right">Điểm trừ</th>
           <th style="width: 9rem">Thời điểm</th>
@@ -112,7 +116,11 @@
       </ng-template>
       <ng-template pTemplate="body" let-e>
         <tr>
-          <td class="fw-600">{{ e.category }}</td>
+          <td class="mono">{{ clock(e.offset_seconds) }}</td>
+          <td>
+            <span class="fw-600">{{ e.criterion_action || '—' }}</span>
+            @if (e.category) { <small class="text-muted"> · {{ e.category }}</small> }
+          </td>
           <td>{{ e.detail || '—' }}</td>
           <td class="text-right err-ded">-{{ e.deduction | number: '1.0-2' }}</td>
           <td>{{ e.detected_at | date: 'HH:mm:ss' }}</td>
@@ -124,7 +132,7 @@
         </tr>
       </ng-template>
       <ng-template pTemplate="emptymessage">
-        <tr><td colspan="5" class="empty-cell">Không ghi nhận lỗi nào.</td></tr>
+        <tr><td colspan="6" class="empty-cell">Không ghi nhận lỗi nào.</td></tr>
       </ng-template>
     </p-table>
   </p-card>

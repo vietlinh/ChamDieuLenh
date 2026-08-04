@@ -48,6 +48,18 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
 Truy cập tài liệu API: http://localhost:8000/docs
 
+## Luồng phiên chấm qua camera
+
+1. **Thiết lập** — chọn thí sinh, chế độ, loại động tác, mức nghiêm ngặt → `POST /api/sessions`.
+2. **Quan sát** — bấm nút quay để bắt đầu ghi hình; đồng hồ trên giao diện đếm từ thời điểm này.
+   Mỗi lần thấy lỗi, người chấm bấm phím **Space**: hệ thống tạo một *mốc lỗi*
+   (`POST /api/sessions/{id}/errors` với `criterion_id = null`, kèm `offset_seconds` và ảnh
+   đóng băng khung hình) — chưa chọn tiêu chí, chưa trừ điểm.
+3. **Review** — kết thúc bài thi, xem lại bản ghi (bấm mốc để tua đúng khoảnh khắc), gán tiêu chí
+   barem cho từng mốc hoặc đánh dấu bỏ qua.
+4. **Chốt điểm** — `POST /api/sessions/{id}/review` áp toàn bộ điểm trừ theo barem trong một
+   transaction rồi kết thúc phiên (đạt/không đạt theo ngưỡng 50 điểm).
+
 ## Cấu trúc project
 
 ```
@@ -132,7 +144,8 @@ app/
 | DELETE | /api/sessions/{id} | Xoá phiên chấm |
 | POST | /api/sessions/{id}/complete | Kết thúc phiên (chốt đạt/không đạt) |
 | POST | /api/sessions/{id}/abort | Huỷ phiên đang chấm |
-| POST | /api/sessions/{id}/errors | Ghi nhận lỗi (điểm trừ = trọng số barem, tuỳ chọn auto_confirm) |
+| POST | /api/sessions/{id}/errors | Ghi nhận lỗi hoặc **mốc lỗi** (`criterion_id = null` + `offset_seconds`) |
+| POST | /api/sessions/{id}/review | Gán tiêu chí barem cho các mốc lỗi, trừ điểm và kết thúc phiên |
 | POST | /api/sessions/{id}/errors/{error_id}/confirm | Xác nhận lỗi → trừ điểm (chế độ thi) |
 | POST | /api/sessions/{id}/errors/{error_id}/dismiss | Bỏ qua lỗi (không trừ điểm) |
 | POST | /api/sessions/{id}/video | Upload video ghi hình toàn phiên |

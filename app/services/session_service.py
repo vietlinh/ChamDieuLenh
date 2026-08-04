@@ -22,6 +22,7 @@ from app.schemas.session import (
     SessionCreate,
     SessionOut,
     SessionResultOut,
+    SessionReviewIn,
     SessionVideoOut,
 )
 
@@ -54,10 +55,12 @@ def _error_out(e: ErrorRecord) -> ErrorRecordOut:
         session_id=e.session_id,
         criterion_id=e.criterion_id,
         category=e.category,
+        criterion_action=e.criterion.action if e.criterion else None,
         detail=e.detail,
         deduction=float(e.deduction),
         status=e.status,
         detected_at=e.detected_at,
+        offset_seconds=e.offset_seconds,
         has_snapshot=e.snapshot_evidence is not None,
         has_video=e.video_evidence is not None,
         snapshot_id=e.snapshot_evidence.id if e.snapshot_evidence else None,
@@ -147,15 +150,20 @@ def complete_session(db: Session, session_id: int) -> SessionOut:
     if session.status != "running":
         raise bad_request("Session is not running")
 
+    _finalize_session(db, session)
+    db.commit()
+    return _session_out(_load_session(db, session_id))
+
+
+def _finalize_session(db: Session, session: ObservationSession) -> None:
+    """Chốt trạng thái đạt/không đạt. Chỉ ghi vào transaction, caller commit."""
     session.ended_at = datetime.utcnow()
     if session.practice_mode == "exam":
-        score = db.query(Score).filter(Score.session_id == session_id).first()
+        score = db.query(Score).filter(Score.session_id == session.id).first()
         session.status = "failed" if score and score.is_failed else "passed"
     else:
         session.status = "passed"
-    _log(db, "INFO", "SessionService", f"Session {session_id} completed with status {session.status}", session_id, session.user_id)
-    db.commit()
-    return _session_out(_load_session(db, session_id))
+    _log(db, "INFO", "SessionService", f"Session {session.id} completed with status {session.status}", session.id, session.user_id)
 
 
 def abort_session(db: Session, session_id: int) -> SessionOut:
@@ -173,37 +181,31 @@ def abort_session(db: Session, session_id: int) -> SessionOut:
 
 
 def add_error_record(db: Session, session_id: int, payload: ErrorRecordCreate) -> ErrorRecordResultOut:
+    """Ghi một lỗi hoặc một "mốc lỗi" (criterion_id = NULL) vào phiên đang chấm."""
     session = db.query(ObservationSession).filter(ObservationSession.id == session_id).first()
     if not session:
         raise not_found("Session")
     if session.status != "running":
         raise bad_request("Session is not running")
 
-    criterion = (
-        db.query(Criteria)
-        .filter(Criteria.id == payload.criterion_id, Criteria.is_active == True)
-        .first()
-    )
-    if not criterion:
-        raise not_found("Criteria")
-    # march_type NULL = tiêu chí áp dụng cho mọi loại động tác.
-    if criterion.march_type is not None and criterion.march_type != session.march_type:
-        raise bad_request(f"Criterion does not apply to march type '{session.march_type}'")
+    criterion = _require_criterion(db, session, payload.criterion_id) if payload.criterion_id is not None else None
 
     # Điểm trừ và phân loại lấy từ barem, không nhận từ client (BR: toàn vẹn điểm thi).
     error = ErrorRecord(
         session_id=session_id,
-        criterion_id=criterion.id,
-        category=criterion.category,
+        criterion_id=criterion.id if criterion else None,
+        category=criterion.category if criterion else None,
         detail=payload.detail,
-        deduction=criterion.weight,
+        deduction=criterion.weight if criterion else 0,
+        offset_seconds=payload.offset_seconds,
         status="pending",
     )
     db.add(error)
     db.flush()
 
     score_out = None
-    if payload.auto_confirm:
+    # Mốc lỗi chưa có tiêu chí thì không thể chốt/trừ điểm — phải qua khâu review.
+    if payload.auto_confirm and criterion:
         error.status = "confirmed"
         if session.practice_mode == "exam":
             score_out = _apply_deduction(db, session, error)
@@ -213,8 +215,83 @@ def add_error_record(db: Session, session_id: int, payload: ErrorRecordCreate) -
     return ErrorRecordResultOut(error=_error_out(error), score=score_out)
 
 
+def review_session(db: Session, session_id: int, payload: SessionReviewIn) -> SessionResultOut:
+    """Chốt khâu review: gán tiêu chí barem cho từng mốc lỗi, trừ điểm, rồi kết thúc phiên.
+
+    Toàn bộ chạy trong một transaction để điểm số không bị chốt dở dang. Mốc còn
+    pending mà client không gửi lên được coi là bỏ qua (dismissed).
+    """
+    session = db.query(ObservationSession).filter(ObservationSession.id == session_id).first()
+    if not session:
+        raise not_found("Session")
+    if session.status != "running":
+        raise bad_request("Session is not running")
+
+    pending = {
+        e.id: e
+        for e in db.query(ErrorRecord)
+        .filter(ErrorRecord.session_id == session_id, ErrorRecord.status == "pending")
+        .all()
+    }
+    seen: set[int] = set()
+    for item in payload.items:
+        if item.error_record_id not in pending:
+            raise bad_request(f"Error record {item.error_record_id} is not a pending mark of this session")
+        if item.error_record_id in seen:
+            raise bad_request(f"Error record {item.error_record_id} appears twice in review")
+        seen.add(item.error_record_id)
+
+    # Trừ điểm theo đúng thứ tự thời gian phạm lỗi để nhật ký trừ điểm đọc được.
+    ordered = sorted(
+        payload.items,
+        key=lambda it: (
+            pending[it.error_record_id].offset_seconds
+            if pending[it.error_record_id].offset_seconds is not None
+            else float("inf"),
+            pending[it.error_record_id].detected_at,
+            it.error_record_id,
+        ),
+    )
+
+    confirmed = 0
+    for item in ordered:
+        error = pending.pop(item.error_record_id)
+        if item.criterion_id is None:
+            error.status = "dismissed"
+            continue
+        criterion = _require_criterion(db, session, item.criterion_id)
+        error.criterion_id = criterion.id
+        error.category = criterion.category
+        error.deduction = criterion.weight
+        error.detail = item.detail
+        error.status = "confirmed"
+        db.flush()
+        if session.practice_mode == "exam":
+            _apply_deduction(db, session, error)
+        confirmed += 1
+
+    for leftover in pending.values():
+        leftover.status = "dismissed"
+
+    _log(
+        db,
+        "INFO",
+        "SessionService",
+        f"Session {session_id} reviewed: {confirmed} error(s) confirmed, {len(seen) - confirmed + len(pending)} skipped",
+        session_id,
+        session.user_id,
+    )
+
+    if payload.complete:
+        _finalize_session(db, session)
+    db.commit()
+    return get_session_result(db, session_id)
+
+
 def confirm_error_record(db: Session, session_id: int, error_record_id: int) -> ErrorRecordResultOut:
     session, error = _load_pending_error(db, session_id, error_record_id)
+    if error.criterion_id is None:
+        raise bad_request("Error record has no criterion assigned yet — review it first")
     error.status = "confirmed"
     score_out = None
     if session.practice_mode == "exam":
@@ -250,6 +327,20 @@ def _load_pending_error(db: Session, session_id: int, error_record_id: int) -> t
     return session, error
 
 
+def _require_criterion(db: Session, session: ObservationSession, criterion_id: int) -> Criteria:
+    criterion = (
+        db.query(Criteria)
+        .filter(Criteria.id == criterion_id, Criteria.is_active == True)
+        .first()
+    )
+    if not criterion:
+        raise not_found("Criteria")
+    # march_type NULL = tiêu chí áp dụng cho mọi loại động tác.
+    if criterion.march_type is not None and criterion.march_type != session.march_type:
+        raise bad_request(f"Criterion does not apply to march type '{session.march_type}'")
+    return criterion
+
+
 def _apply_deduction(db: Session, session: ObservationSession, error: ErrorRecord) -> ScoreOut:
     """Trừ điểm theo bản ghi lỗi. Chỉ flush, không commit — caller commit trọn transaction."""
     score = db.query(Score).filter(Score.session_id == session.id).first()
@@ -272,11 +363,11 @@ def _apply_deduction(db: Session, session: ObservationSession, error: ErrorRecor
     score.value = score_after
     score.modified_times += 1
 
-    if score_after < 50:
+    # Ngưỡng trượt chỉ đánh dấu trên điểm; phiên vẫn "running" để người chấm review
+    # hết các mốc lỗi còn lại, trạng thái đạt/không đạt chốt ở _finalize_session.
+    if score_after < 50 and not score.is_failed:
         score.is_failed = True
-        session.status = "failed"
-        session.ended_at = datetime.utcnow()
-        _log(db, "WARNING", "SessionService", f"Session {session.id} failed (score < 50)", session.id, session.user_id)
+        _log(db, "WARNING", "SessionService", f"Session {session.id} below passing score (< 50)", session.id, session.user_id)
 
     db.flush()
     return ScoreOut(
@@ -347,6 +438,7 @@ def _load_session(db: Session, session_id: int) -> ObservationSession | None:
             joinedload(ObservationSession.score),
             joinedload(ObservationSession.error_records).joinedload(ErrorRecord.snapshot_evidence),
             joinedload(ObservationSession.error_records).joinedload(ErrorRecord.video_evidence),
+            joinedload(ObservationSession.error_records).joinedload(ErrorRecord.criterion),
             joinedload(ObservationSession.video),
         )
         .filter(ObservationSession.id == session_id)

@@ -39,7 +39,7 @@
         <div class="field">
           <label>Chế độ</label>
           <p-selectbutton [options]="practiceModeOptions" [(ngModel)]="practiceMode" optionLabel="label" optionValue="value" />
-          <small class="text-muted">Chế độ "Thi" bắt đầu từ 100 điểm và tự trừ điểm theo barem; dưới 50 điểm phiên kết thúc sớm.</small>
+          <small class="text-muted">Chế độ "Thi" bắt đầu từ 100 điểm; điểm trừ chốt ở bước review sau khi thí sinh thi xong, dưới 50 điểm là không đạt.</small>
         </div>
 
         <div class="field">
@@ -65,7 +65,7 @@
 }
 
 @if (stage() === 'active' && session(); as sess) {
-  <!-- ===== ACTIVE ===== -->
+  <!-- ===== BƯỚC 1: QUAN SÁT & ĐÁNH DẤU MỐC LỖI ===== -->
   <div class="page-header">
     <div>
       <h1 class="page-title">
@@ -73,12 +73,23 @@
         <span class="mono code-pill">{{ sess.candidate_code }}</span>
       </h1>
       <p class="page-subtitle">
+        Bước 1/2 · Quan sát bài thi, bấm <kbd>Space</kbd> mỗi khi thấy lỗi ·
         {{ modeLabel(sess.practice_mode) }} · {{ marchLabel(sess.march_type) }} · Mức {{ strictLabel(sess.strictness) }}
       </p>
     </div>
     <div class="header-actions">
-      <p-button label="Phiên mới" icon="pi pi-replay" severity="secondary" [outlined]="true" (onClick)="resetToSetup()" />
-      <p-button label="Kết thúc" icon="pi pi-flag-fill" severity="danger" [loading]="finishing()" (onClick)="finishSession()" />
+      <!-- Đồng hồ đếm từ lúc bấm nút quay video -->
+      <div class="timer-chip" [class.live]="recording()">
+        <span class="timer-dot"></span>
+        <span class="timer-value mono">{{ elapsedLabel() }}</span>
+        <small>{{ recording() ? 'đang quay' : 'chưa quay' }}</small>
+      </div>
+      <p-button label="Hủy phiên" icon="pi pi-times" severity="secondary" [outlined]="true" (onClick)="resetToSetup()" />
+      @if (!recording()) {
+        <p-button label="Bắt đầu quay & chấm" icon="pi pi-video" (onClick)="startRecording()" />
+      } @else {
+        <p-button label="Kết thúc bài thi" icon="pi pi-stop-circle" severity="danger" (onClick)="stopRecordingAndReview()" />
+      }
     </div>
   </div>
 
@@ -96,7 +107,7 @@
             </div>
           }
           @if (leftOn()) {
-            <div class="rec-indicator"><span class="rec-dot"></span> LIVE</div>
+            <div class="rec-indicator"><span class="rec-dot"></span> {{ recording() ? 'REC ' + elapsedLabel() : 'LIVE' }}</div>
           }
         </div>
         <div class="camera-frame">
@@ -109,7 +120,7 @@
             </div>
           }
           @if (rightOn()) {
-            <div class="rec-indicator"><span class="rec-dot"></span> LIVE</div>
+            <div class="rec-indicator"><span class="rec-dot"></span> {{ recording() ? 'REC ' + elapsedLabel() : 'LIVE' }}</div>
           }
           <div class="ai-badge"><i class="pi pi-microchip-ai"></i> AI: chưa kết nối</div>
         </div>
@@ -133,6 +144,7 @@
           [label]="cameraOn() ? 'Tắt camera' : 'Bật 2 camera'"
           [icon]="cameraOn() ? 'pi pi-stop-circle' : 'pi pi-video'"
           [severity]="cameraOn() ? 'secondary' : 'primary'"
+          [disabled]="recording()"
           (onClick)="toggleCamera()"
         />
         <p-select
@@ -152,47 +164,158 @@
           (onClick)="togglePlayTrack()"
         />
         @if (cameraOn()) {
-          <p-selectbutton [options]="captureSourceOptions" [(ngModel)]="captureSource" optionLabel="label" optionValue="value" />
+          <p-selectbutton
+            [options]="captureSourceOptions"
+            [(ngModel)]="captureSource"
+            optionLabel="label"
+            optionValue="value"
+            [disabled]="recording()"
+          />
         }
-        <p-button
-          label="Chụp minh chứng (lỗi mới nhất)"
-          icon="pi pi-camera"
-          severity="help"
-          [outlined]="true"
-          [disabled]="!cameraOn() || errors().length === 0"
-          (onClick)="captureSnapshot()"
-        />
       </div>
-      @if (cameraOn()) {
-        <small class="text-muted rec-hint">
+      <small class="text-muted rec-hint">
+        @if (recording()) {
           <i class="pi pi-circle-fill rec-dot-icon"></i>
-          Video bài thi đang được tự ghi hình — sẽ lưu khi kết thúc phiên.
-        </small>
-      }
+          Đang ghi hình bài thi — video sẽ lưu khi chốt điểm ở bước review.
+        } @else {
+          <i class="pi pi-info-circle"></i>
+          Bấm "Bắt đầu quay & chấm" để chạy đồng hồ, ghi hình và bật phím đánh dấu lỗi.
+        }
+      </small>
     </div>
 
-    <!-- Cột phải: điểm + ghi lỗi -->
+    <!-- Cột phải: nút đánh dấu + danh sách mốc lỗi -->
     <div class="score-col">
-      <!-- Điểm -->
+      <p-card styleClass="mark-card">
+        <div class="mark-box">
+          <button
+            type="button"
+            class="mark-button"
+            [disabled]="!recording()"
+            (click)="markError()"
+          >
+            <i class="pi pi-flag-fill"></i>
+            <span class="mark-key"><kbd>Space</kbd></span>
+            <span class="mark-text">Ghi nhận lỗi tại thời điểm này</span>
+          </button>
+          <small class="text-muted mark-hint">
+            Chỉ đánh dấu thời điểm — tiêu chí barem và điểm trừ được chọn ở bước review sau khi thi xong.
+          </small>
+        </div>
+      </p-card>
+
+      <p-card>
+        <ng-template pTemplate="header">
+          <div class="block-head">
+            <span class="block-title"><i class="pi pi-list"></i> Mốc lỗi đã đánh dấu ({{ marks().length }})</span>
+          </div>
+        </ng-template>
+
+        @if (marks().length === 0) {
+          <div class="empty-errors">
+            <i class="pi pi-check-circle"></i>
+            <span>Chưa đánh dấu mốc lỗi nào.</span>
+          </div>
+        } @else {
+          <div class="mark-list">
+            @for (m of marksDesc(); track m.key) {
+              <div class="mark-item">
+                @if (m.snapshotUrl) {
+                  <img class="mark-thumb" [src]="m.snapshotUrl" alt="Ảnh mốc lỗi" />
+                } @else {
+                  <div class="mark-thumb placeholder"><i class="pi pi-image"></i></div>
+                }
+                <div class="mark-meta">
+                  <span class="mark-time mono">{{ clock(m.offset) }}</span>
+                  <small class="text-muted">{{ m.markedAt | date: 'HH:mm:ss' }}</small>
+                </div>
+                <div class="mark-state">
+                  @if (m.saveFailed) {
+                    <p-tag value="Lỗi lưu" severity="danger" />
+                  } @else if (m.errorId == null) {
+                    <p-tag value="Đang lưu" severity="secondary" />
+                  } @else {
+                    <p-tag value="Đã ghi" severity="info" />
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </p-card>
+    </div>
+  </div>
+}
+
+@if (stage() === 'review' && session(); as sess) {
+  <!-- ===== BƯỚC 2: REVIEW & GÁN BAREM ===== -->
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">
+        Chấm lỗi: {{ sess.candidate_name }}
+        <span class="mono code-pill">{{ sess.candidate_code }}</span>
+      </h1>
+      <p class="page-subtitle">
+        Bước 2/2 · Xem lại từng mốc lỗi và chọn tiêu chí trong barem ·
+        Thời lượng bài thi {{ clock(recordedDuration()) }}
+      </p>
+    </div>
+    <div class="header-actions">
+      <p-button label="Hủy phiên" icon="pi pi-times" severity="secondary" [outlined]="true" (onClick)="resetToSetup()" />
+      <p-button
+        label="Chốt điểm & kết thúc"
+        icon="pi pi-flag-fill"
+        severity="success"
+        [loading]="finishing()"
+        [disabled]="unassignedCount() > 0"
+        (onClick)="finalizeReview()"
+      />
+    </div>
+  </div>
+
+  <div class="review-grid">
+    <!-- Cột trái: xem lại video + điểm dự kiến -->
+    <div class="replay-col">
+      <div class="camera-frame">
+        @if (recordedUrl(); as url) {
+          <video #replayRef class="camera-video" [src]="url" controls playsinline></video>
+        } @else {
+          <div class="camera-placeholder">
+            <i class="pi pi-video-slash"></i>
+            <p>Không có bản ghi</p>
+            <small>Camera không bật hoặc trình duyệt không hỗ trợ ghi hình. Vẫn chấm được theo mốc thời gian và ảnh minh chứng.</small>
+          </div>
+        }
+      </div>
+      <small class="text-muted rec-hint">
+        <i class="pi pi-info-circle"></i>
+        Bấm vào một mốc lỗi bên phải để tua video về ngay trước thời điểm đó.
+      </small>
+
       @if (isExam()) {
         <p-card styleClass="score-card">
           <div class="score-knob">
             <p-knob
-              [ngModel]="currentScore()"
+              [ngModel]="provisionalScore()"
               [readonly]="true"
               [min]="0"
               [max]="100"
               [size]="150"
               valueTemplate="{value}"
-              [valueColor]="isFailed() ? '#ef4444' : '#2563eb'"
+              [valueColor]="willFail() ? '#ef4444' : '#2563eb'"
             />
             <div class="score-caption">
-              @if (isFailed()) {
-                <p-tag value="KHÔNG ĐẠT" severity="danger" />
+              @if (willFail()) {
+                <p-tag value="DỰ KIẾN KHÔNG ĐẠT" severity="danger" />
               } @else {
-                <p-tag [value]="'Điểm hiện tại'" [severity]="scoreSev()" />
+                <p-tag value="Điểm dự kiến" [severity]="scoreSev()" />
               }
-              <small class="text-muted">Đã trừ tổng {{ totalDeducted() | number: '1.0-2' }} điểm</small>
+              <small class="text-muted">
+                {{ countedMarks().length }} lỗi · trừ {{ totalDeducted() | number: '1.0-2' }} điểm
+              </small>
+              @if (unassignedCount() > 0) {
+                <small class="warn-text">Còn {{ unassignedCount() }} mốc chưa chọn tiêu chí</small>
+              }
             </div>
           </div>
         </p-card>
@@ -204,90 +327,97 @@
           </div>
         </p-card>
       }
+    </div>
 
-      <!-- Ghi lỗi -->
+    <!-- Cột phải: từng mốc lỗi → chọn tiêu chí barem -->
+    <div class="review-col">
       <p-card>
         <ng-template pTemplate="header">
           <div class="block-head">
-            <span class="block-title"><i class="pi pi-flag"></i> Ghi nhận lỗi</span>
+            <span class="block-title"><i class="pi pi-flag"></i> Mốc lỗi cần chấm ({{ marks().length }})</span>
+            @if (unassignedCount() > 0) {
+              <p-tag [value]="unassignedCount() + ' chưa xử lý'" severity="warn" />
+            } @else {
+              <p-tag value="Đã xử lý hết" severity="success" />
+            }
           </div>
         </ng-template>
 
-        <div class="error-form">
-          <div class="field">
-            <label>Tiêu chí lỗi</label>
-            <p-select
-              [options]="criteria()"
-              [(ngModel)]="selectedCriterionId"
-              (ngModelChange)="onCriterionChange($event)"
-              optionLabel="action"
-              optionValue="id"
-              [filter]="true"
-              filterBy="action,content,category"
-              placeholder="Chọn tiêu chí vi phạm"
-              [disabled]="sess.status !== 'running'"
-              fluid
-            >
-              <ng-template #item let-c>
-                <div class="crit-option">
-                  <span class="fw-600">{{ c.action }}</span>
-                  <span class="text-muted">{{ c.category }} · trừ {{ c.weight }}đ</span>
-                </div>
-              </ng-template>
-            </p-select>
-          </div>
-
-          <div class="field-row">
-            <div class="field grow">
-              <label>Ghi chú chi tiết</label>
-              <input pInputText [(ngModel)]="detail" placeholder="Mô tả lỗi (tuỳ chọn)" [disabled]="sess.status !== 'running'" fluid />
-            </div>
-            <div class="field deduction-field">
-              <label>Điểm trừ (theo barem)</label>
-              <input pInputText [value]="selectedCriterionId ? (deduction | number: '1.0-2') : '—'" readonly disabled fluid />
-            </div>
-          </div>
-
-          <p-button
-            label="Ghi nhận lỗi"
-            icon="pi pi-plus-circle"
-            [loading]="savingError()"
-            [disabled]="!selectedCriterionId || sess.status !== 'running'"
-            (onClick)="recordError()"
-            styleClass="w-full"
-          />
-        </div>
-      </p-card>
-
-      <!-- Danh sách lỗi -->
-      <p-card>
-        <ng-template pTemplate="header">
-          <div class="block-head">
-            <span class="block-title"><i class="pi pi-list"></i> Lỗi đã ghi ({{ errors().length }})</span>
-          </div>
-        </ng-template>
-
-        @if (errors().length === 0) {
+        @if (marks().length === 0) {
           <div class="empty-errors">
             <i class="pi pi-check-circle"></i>
-            <span>Chưa ghi nhận lỗi nào.</span>
+            <span>Không có mốc lỗi nào — thí sinh không bị ghi lỗi.</span>
           </div>
         } @else {
-          <div class="error-list">
-            @for (e of errors(); track e.id) {
-              <div class="error-item">
-                <div class="err-main">
-                  <span class="err-cat">{{ e.category }}</span>
-                  @if (e.detail) { <span class="err-detail">— {{ e.detail }}</span> }
+          <div class="review-list">
+            @for (m of marks(); track m.key; let i = $index) {
+              <div class="review-item" [class.skipped]="m.skipped">
+                <div class="rv-head">
+                  <button type="button" class="rv-seek" (click)="replayMark(m)" [disabled]="!recordedUrl()">
+                    <i class="pi pi-play-circle"></i>
+                    <span class="mono">{{ clock(m.offset) }}</span>
+                  </button>
+                  <span class="rv-index">Mốc #{{ i + 1 }}</span>
+                  <span class="rv-spacer"></span>
+                  @if (m.skipped) {
+                    <p-tag value="Bỏ qua" severity="secondary" />
+                  } @else if (markDeduction(m); as d) {
+                    <span class="err-ded">-{{ d | number: '1.0-2' }}</span>
+                  }
+                  <p-button
+                    [label]="m.skipped ? 'Tính lỗi' : 'Bỏ qua'"
+                    [icon]="m.skipped ? 'pi pi-undo' : 'pi pi-ban'"
+                    size="small"
+                    severity="secondary"
+                    [text]="true"
+                    (onClick)="toggleSkip(m)"
+                  />
                 </div>
-                <div class="err-side">
-                  @if (e.has_snapshot) { <i class="pi pi-image" title="Có ảnh minh chứng"></i> }
-                  @if (e.has_video) { <i class="pi pi-video" title="Có video minh chứng"></i> }
-                  <span class="err-ded">-{{ e.deduction | number: '1.0-2' }}</span>
-                  <small class="text-muted">{{ e.detected_at | date: 'HH:mm:ss' }}</small>
+
+                <div class="rv-body">
+                  @if (m.snapshotUrl) {
+                    <img class="rv-thumb" [src]="m.snapshotUrl" alt="Ảnh mốc lỗi" />
+                  } @else {
+                    <div class="rv-thumb placeholder"><i class="pi pi-image"></i></div>
+                  }
+                  <div class="rv-fields">
+                    <p-select
+                      [options]="criteria()"
+                      [ngModel]="m.criterionId"
+                      (ngModelChange)="onMarkCriterionChange(m, $event)"
+                      optionLabel="action"
+                      optionValue="id"
+                      [filter]="true"
+                      filterBy="action,content,category"
+                      placeholder="Chọn tiêu chí trong barem"
+                      [disabled]="m.skipped"
+                      [showClear]="true"
+                      fluid
+                    >
+                      <ng-template #item let-c>
+                        <div class="crit-option">
+                          <span class="fw-600">{{ c.action }}</span>
+                          <span class="text-muted">{{ c.category }} · trừ {{ c.weight }}đ</span>
+                        </div>
+                      </ng-template>
+                    </p-select>
+                    <input
+                      pInputText
+                      [ngModel]="m.detail"
+                      (ngModelChange)="onMarkDetailChange(m, $event)"
+                      placeholder="Ghi chú chi tiết (tuỳ chọn)"
+                      [disabled]="m.skipped"
+                      fluid
+                    />
+                    @if (m.saveFailed) {
+                      <small class="warn-text">
+                        <i class="pi pi-exclamation-triangle"></i>
+                        Mốc này không lưu được lên server — sẽ không được tính điểm.
+                      </small>
+                    }
+                  </div>
                 </div>
               </div>
-              <p-divider styleClass="err-divider" />
             }
           </div>
         }

@@ -493,10 +493,54 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"criterion_id\": 1,\n  \"phase\": \"local\",\n  \"category\": \"Tư thế\",\n  \"detail\": \"Không thẳng lưng khi đứng nghiêm\",\n  \"deduction\": 5.0\n}",
+              "raw": "{\n  \"criterion_id\": 1,\n  \"detail\": \"Không thẳng lưng khi đứng nghiêm\",\n  \"auto_confirm\": true\n}",
               "options": { "raw": { "language": "json" } }
             },
-            "description": "Ghi nhận một lỗi trong buổi chấm. phase: local|global. deduction >= 0"
+            "description": "Ghi nhận lỗi đã biết tiêu chí. Nhóm lỗi và điểm trừ server tự tra từ barem; auto_confirm = true thì trừ điểm ngay."
+          },
+          "response": []
+        },
+        {
+          "name": "Đánh dấu mốc lỗi (bấm Space khi quan sát)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/sessions/1/errors",
+              "host": ["{{base_url}}"],
+              "path": ["api", "sessions", "1", "errors"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"criterion_id\": null,\n  \"offset_seconds\": 42.5,\n  \"auto_confirm\": false\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Ghi mốc lỗi tại thời điểm quan sát: criterion_id = null (chưa chọn barem), offset_seconds = số giây tính từ lúc bấm nút quay video. Tiêu chí và điểm trừ được gán ở bước review."
+          },
+          "response": []
+        },
+        {
+          "name": "Review & chốt điểm phiên chấm",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/sessions/1/review",
+              "host": ["{{base_url}}"],
+              "path": ["api", "sessions", "1", "review"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"error_record_id\": 1, \"criterion_id\": 3, \"detail\": \"Không thẳng lưng khi đứng nghiêm\" },\n    { \"error_record_id\": 2, \"criterion_id\": null }\n  ],\n  \"complete\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Gán tiêu chí barem cho từng mốc lỗi và trừ điểm trong một transaction. criterion_id = null nghĩa là bỏ qua mốc đó; mốc pending không gửi lên cũng bị bỏ qua. complete = true thì kết thúc luôn phiên chấm."
           },
           "response": []
         },

@@ -13,6 +13,7 @@ from app.schemas.session import (
     SessionCreate,
     SessionOut,
     SessionResultOut,
+    SessionReviewIn,
     SessionVideoOut,
 )
 from app.services import session_service
@@ -65,6 +66,17 @@ def complete_session(
     db: Session = Depends(get_db),
 ):
     return session_service.complete_session(db, session_id)
+
+
+@router.post("/{session_id}/review", response_model=SessionResultOut)
+def review_session(
+    session_id: int,
+    payload: SessionReviewIn,
+    _: UserAccount = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Chốt các mốc lỗi đã đánh dấu: gán tiêu chí barem, trừ điểm, kết thúc phiên."""
+    return session_service.review_session(db, session_id, payload)
 
 
 @router.post("/{session_id}/abort", response_model=SessionOut)
