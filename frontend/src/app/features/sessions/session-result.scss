@@ -134,6 +134,16 @@
     flex-direction: column;
     gap: 0.2rem;
   }
+
+  .video-actions {
+    display: flex;
+    gap: 0.5rem;
+  }
+}
+
+.evidence-actions {
+  display: flex;
+  gap: 0.4rem;
 }
 
 .empty-cell {

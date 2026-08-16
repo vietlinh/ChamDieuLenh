@@ -51,6 +51,40 @@ def save_snapshot(db: Session, error_record_id: int, file: UploadFile, session_i
     return evidence
 
 
+def save_snapshot_secondary(db: Session, error_record_id: int, file: UploadFile, session_id: int) -> dict:
+    """Ảnh minh chứng từ camera thứ hai (song song với camera chính).
+
+    Không có bảng riêng: chỉ lưu file cạnh ảnh chính, đặt tên cố định theo
+    error_record_id nên lần chụp lại sẽ tự ghi đè — không cần đổi schema DB.
+    """
+    error = db.query(ErrorRecord).filter(ErrorRecord.id == error_record_id).first()
+    if not error:
+        raise not_found("ErrorRecord")
+
+    dest_dir = Path(settings.DATA_DIR) / "snapshots" / str(session_id)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    ext = Path(file.filename or "").suffix.lower() or ".jpg"
+    dest_path = dest_dir / f"{error_record_id}_secondary{ext}"
+
+    content = file.file.read()
+    dest_path.write_bytes(content)
+
+    relative_path = str(dest_path.relative_to(Path(settings.DATA_DIR)))
+    return {
+        "error_record_id": error_record_id,
+        "image_path": relative_path,
+        "file_size_kb": len(content) // 1024,
+    }
+
+
+def get_snapshot_secondary_file(session_id: int, error_record_id: int) -> Path:
+    dest_dir = Path(settings.DATA_DIR) / "snapshots" / str(session_id)
+    matches = sorted(dest_dir.glob(f"{error_record_id}_secondary.*"))
+    if not matches:
+        raise not_found("Secondary snapshot file")
+    return matches[0]
+
+
 def save_video(
     db: Session,
     error_record_id: int,

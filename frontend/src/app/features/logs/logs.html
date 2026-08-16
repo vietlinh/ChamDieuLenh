@@ -46,6 +46,7 @@
         <th style="width: 6rem">Mức</th>
         <th style="width: 11rem">Nguồn</th>
         <th>Nội dung</th>
+        <th style="width: 9rem">Người thực hiện</th>
         <th style="width: 6rem">Phiên</th>
         <th style="width: 6rem">Chế độ</th>
         <th style="width: 11rem">Thời điểm</th>
@@ -56,13 +57,14 @@
         <td><p-tag [value]="l.level" [severity]="levelSeverity(l.level)" /></td>
         <td class="fw-600">{{ l.source }}</td>
         <td class="log-msg">{{ l.message }}</td>
+        <td>{{ l.username || (l.user_id ? '#' + l.user_id : '—') }}</td>
         <td>{{ l.session_id ?? '—' }}</td>
         <td>{{ l.runtime_mode }}</td>
         <td>{{ l.created_at | date: 'dd/MM/yyyy HH:mm:ss' }}</td>
       </tr>
     </ng-template>
     <ng-template pTemplate="emptymessage">
-      <tr><td colspan="6" class="empty-cell">Chưa có log nào.</td></tr>
+      <tr><td colspan="7" class="empty-cell">Chưa có log nào.</td></tr>
     </ng-template>
   </p-table>
 </p-card>

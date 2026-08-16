@@ -44,6 +44,7 @@ class LogEntryOut(BaseModel):
     user_id: int | None
     runtime_mode: str
     created_at: datetime
+    username: str | None = None
 
     class Config:
         from_attributes = True

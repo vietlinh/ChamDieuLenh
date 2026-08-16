@@ -72,6 +72,7 @@ def import_confirm(
                         rank=row.rank,
                     ),
                 ),
+                current_user.id,
             )
             created += 1
         except Exception:
@@ -82,26 +83,26 @@ def import_confirm(
 @router.post("", response_model=CandidateOut, status_code=status.HTTP_201_CREATED)
 def create_candidate(
     payload: CandidateCreate,
-    _: UserAccount = Depends(get_current_user),
+    current_user: UserAccount = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return candidate_service.create_candidate(db, payload)
+    return candidate_service.create_candidate(db, payload, current_user.id)
 
 
 @router.put("/{candidate_id}", response_model=CandidateOut)
 def update_candidate(
     candidate_id: int,
     payload: CandidateUpdate,
-    _: UserAccount = Depends(get_current_user),
+    current_user: UserAccount = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return candidate_service.update_candidate(db, candidate_id, payload)
+    return candidate_service.update_candidate(db, candidate_id, payload, current_user.id)
 
 
 @router.delete("/{candidate_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_candidate(
     candidate_id: int,
-    _: UserAccount = Depends(get_current_user),
+    current_user: UserAccount = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    candidate_service.delete_candidate(db, candidate_id)
+    candidate_service.delete_candidate(db, candidate_id, current_user.id)

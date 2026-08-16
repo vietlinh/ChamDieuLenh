@@ -57,8 +57,10 @@ interface MarkRow {
   /** Giây tính từ lúc bấm nút quay video. */
   offset: number;
   markedAt: Date;
-  /** Ảnh đóng băng tại thời điểm bấm, xem nhanh ở bước review. */
+  /** Ảnh đóng băng từ camera trái tại thời điểm bấm, xem nhanh ở bước review. */
   snapshotUrl: string | null;
+  /** Ảnh đóng băng từ camera phải (nếu đang bật), song song với snapshotUrl. */
+  snapshotUrl2: string | null;
   criterionId: number | null;
   detail: string;
   /** Người chấm đánh dấu bỏ qua mốc này (bấm nhầm / không phải lỗi). */
@@ -106,6 +108,8 @@ export class Scoring {
     viewChild<ElementRef<HTMLVideoElement>>('videoRightRef');
   private readonly replayEl =
     viewChild<ElementRef<HTMLVideoElement>>('replayRef');
+  private readonly replayEl2 =
+    viewChild<ElementRef<HTMLVideoElement>>('replayRef2');
 
   readonly stage = signal<Stage>('setup');
 
@@ -136,8 +140,8 @@ export class Scoring {
   readonly finishing = signal(false);
   private markKeySeq = 0;
   private lastMarkMs = 0;
-  /** Ảnh đóng băng đang chờ (có thể xong sau khi server trả id mốc lỗi). */
-  private pendingFrames = new Map<number, Promise<Blob | null>>();
+  /** Ảnh đóng băng đang chờ (có thể xong sau khi server trả id mốc lỗi): trái + phải. */
+  private pendingFrames = new Map<number, { left: Promise<Blob | null>; right: Promise<Blob | null> }>();
   private objectUrls: string[] = [];
 
   // ----- Camera (2 nguồn trái/phải, UC-11.1) -----
@@ -149,15 +153,12 @@ export class Scoring {
   readonly cameraOn = computed(() => this.leftOn() || this.rightOn());
   private leftStream: MediaStream | null = null;
   private rightStream: MediaStream | null = null;
-  captureSource: CameraSide = 'left';
-  readonly captureSourceOptions = [
-    { label: 'Camera trái', value: 'left' as CameraSide },
-    { label: 'Camera phải', value: 'right' as CameraSide },
-  ];
 
-  // ----- Ghi hình bài thi + đồng hồ đếm từ lúc bấm nút quay -----
-  private recorder: MediaRecorder | null = null;
-  private recordedChunks: Blob[] = [];
+  // ----- Ghi hình bài thi (cả 2 camera song song) + đồng hồ đếm từ lúc bấm nút quay -----
+  private leftRecorder: MediaRecorder | null = null;
+  private rightRecorder: MediaRecorder | null = null;
+  private leftChunks: Blob[] = [];
+  private rightChunks: Blob[] = [];
   private recordStartMs = 0;
   private tickHandle: ReturnType<typeof setInterval> | null = null;
   readonly recording = signal(false);
@@ -165,6 +166,8 @@ export class Scoring {
   /** Đồng hồ hiển thị: đếm từ lúc bấm nút quay, giữ nguyên số cuối khi dừng. */
   readonly elapsedLabel = computed(() => formatClock(this.elapsedMs() / 1000));
   readonly recordedUrl = signal<string | null>(null);
+  /** Bản ghi camera phải để xem lại song song (null nếu camera phải không bật). */
+  readonly recordedUrl2 = signal<string | null>(null);
   readonly recordedDuration = signal(0);
 
   // ----- Âm thanh: chọn nhạc từ thư viện và phát (UC-11.3) -----
@@ -291,26 +294,33 @@ export class Scoring {
 
     const offset = (now - this.recordStartMs) / 1000;
     // Đóng băng khung hình NGAY lúc bấm (drawImage đồng bộ) — sát thời điểm phạm lỗi
-    // nhất; live stream vẫn chạy, việc upload chạy nền.
-    const frame = this.grabFrame();
+    // nhất; live stream vẫn chạy, việc upload chạy nền. Chụp cả 2 camera song song.
+    const frames = this.grabFrames();
     const row: MarkRow = {
       key: ++this.markKeySeq,
       errorId: null,
       offset,
       markedAt: new Date(now),
       snapshotUrl: null,
+      snapshotUrl2: null,
       criterionId: null,
       detail: '',
       skipped: false,
       saveFailed: false,
     };
     this.marks.update((list) => [...list, row]);
-    this.pendingFrames.set(row.key, frame);
-    frame.then((blob) => {
+    this.pendingFrames.set(row.key, frames);
+    frames.left.then((blob) => {
       if (!blob) return;
       const url = URL.createObjectURL(blob);
       this.objectUrls.push(url);
       this.patchMark(row.key, { snapshotUrl: url });
+    });
+    frames.right.then((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      this.objectUrls.push(url);
+      this.patchMark(row.key, { snapshotUrl2: url });
     });
     this.saveMark(row.key);
   }
@@ -336,14 +346,22 @@ export class Scoring {
   }
 
   private attachSnapshot(key: number, errorId: number, sessionId: number): void {
-    const frame = this.pendingFrames.get(key);
-    if (!frame) return;
+    const frames = this.pendingFrames.get(key);
+    if (!frames) return;
     this.pendingFrames.delete(key);
-    frame.then((blob) => {
+    frames.left.then((blob) => {
       if (!blob) return;
       this.evidenceApi.uploadSnapshot(errorId, sessionId, blob).subscribe({
         error: () => {
           /* Mất ảnh minh chứng không được chặn việc chấm; mốc lỗi vẫn còn. */
+        },
+      });
+    });
+    frames.right.then((blob) => {
+      if (!blob) return;
+      this.evidenceApi.uploadSnapshotSecondary(errorId, sessionId, blob).subscribe({
+        error: () => {
+          /* Mất ảnh minh chứng camera 2 không được chặn việc chấm; mốc lỗi vẫn còn. */
         },
       });
     });
@@ -370,9 +388,10 @@ export class Scoring {
     }
     this.recordStartMs = Date.now();
     this.elapsedMs.set(0);
-    this.recordedChunks = [];
+    this.leftChunks = [];
+    this.rightChunks = [];
     this.setRecordedUrl(null);
-    this.startMediaRecorder();
+    this.startMediaRecorders();
     this.recording.set(true);
     this.tickHandle = setInterval(
       () => this.elapsedMs.set(Date.now() - this.recordStartMs),
@@ -398,11 +417,14 @@ export class Scoring {
     }
     this.recordedDuration.set(this.elapsedMs() / 1000);
     this.stopAudio();
-    await this.stopMediaRecorder();
+    await this.stopMediaRecorders();
     this.stopCameras();
 
-    const blob = this.recordedBlob();
+    // Video xem lại ở bước review: cả 2 camera, song song.
+    const blob = this.recordedBlobLeft();
     this.setRecordedUrl(blob ? URL.createObjectURL(blob) : null);
+    const blob2 = this.recordedBlobRight();
+    this.setRecordedUrl2(blob2 ? URL.createObjectURL(blob2) : null);
 
     // Mốc lưu hụt (mất mạng lúc bấm) được thử lại trước khi người chấm gán barem.
     await Promise.all(
@@ -411,28 +433,39 @@ export class Scoring {
     this.stage.set('review');
   }
 
-  private startMediaRecorder(): void {
-    const stream = this.captureStream();
-    if (!stream) return;
+  /** Ghi hình song song cả 2 camera (mỗi bên một MediaRecorder độc lập). */
+  private startMediaRecorders(): void {
+    this.leftRecorder = this.createRecorder(this.leftStream, (b) => this.leftChunks.push(b));
+    this.rightRecorder = this.createRecorder(this.rightStream, (b) => this.rightChunks.push(b));
+  }
+
+  private createRecorder(stream: MediaStream | null, onChunk: (blob: Blob) => void): MediaRecorder | null {
+    if (!stream) return null;
     try {
       const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
         ? 'video/webm;codecs=vp9'
         : 'video/webm';
-      this.recorder = new MediaRecorder(stream, { mimeType });
-      this.recorder.ondataavailable = (ev) => {
-        if (ev.data.size > 0) this.recordedChunks.push(ev.data);
+      const recorder = new MediaRecorder(stream, { mimeType });
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) onChunk(ev.data);
       };
-      this.recorder.start(1000);
+      recorder.start(1000);
+      return recorder;
     } catch {
       // Trình duyệt không hỗ trợ ghi hình — phiên vẫn chấm bình thường, chỉ không có video.
+      return null;
     }
   }
 
-  /** Dừng ghi hình nhưng GIỮ dữ liệu đã thu để review và upload lúc kết thúc. */
-  private stopMediaRecorder(): Promise<void> {
+  /** Dừng ghi hình cả 2 camera nhưng GIỮ dữ liệu đã thu để review và upload lúc kết thúc. */
+  private async stopMediaRecorders(): Promise<void> {
+    await Promise.all([this.stopRecorder(this.leftRecorder), this.stopRecorder(this.rightRecorder)]);
+    this.leftRecorder = null;
+    this.rightRecorder = null;
+  }
+
+  private stopRecorder(recorder: MediaRecorder | null): Promise<void> {
     return new Promise((resolve) => {
-      const recorder = this.recorder;
-      this.recorder = null;
       if (!recorder || recorder.state === 'inactive') {
         resolve();
         return;
@@ -442,9 +475,14 @@ export class Scoring {
     });
   }
 
-  private recordedBlob(): Blob | null {
-    if (!this.recordedChunks.length) return null;
-    return new Blob(this.recordedChunks, { type: 'video/webm' });
+  private recordedBlobLeft(): Blob | null {
+    if (!this.leftChunks.length) return null;
+    return new Blob(this.leftChunks, { type: 'video/webm' });
+  }
+
+  private recordedBlobRight(): Blob | null {
+    if (!this.rightChunks.length) return null;
+    return new Blob(this.rightChunks, { type: 'video/webm' });
   }
 
   private setRecordedUrl(url: string | null): void {
@@ -454,14 +492,28 @@ export class Scoring {
     this.recordedUrl.set(url);
   }
 
+  private setRecordedUrl2(url: string | null): void {
+    const old = this.recordedUrl2();
+    if (old) URL.revokeObjectURL(old);
+    if (url) this.objectUrls.push(url);
+    this.recordedUrl2.set(url);
+  }
+
   // ===== Bước 2: review, gán tiêu chí barem cho từng mốc lỗi =====
 
-  /** Tua bản ghi về ngay trước mốc lỗi để xem lại khoảnh khắc đó. */
+  /** Tua cả 2 bản ghi về ngay trước mốc lỗi để xem lại khoảnh khắc đó. */
   replayMark(row: MarkRow): void {
+    const at = Math.max(0, row.offset - REPLAY_PRE_ROLL);
     const el = this.replayEl()?.nativeElement;
-    if (!el) return;
-    el.currentTime = Math.max(0, row.offset - REPLAY_PRE_ROLL);
-    void el.play();
+    if (el) {
+      el.currentTime = at;
+      void el.play();
+    }
+    const el2 = this.replayEl2()?.nativeElement;
+    if (el2) {
+      el2.currentTime = at;
+      void el2.play();
+    }
   }
 
   onMarkCriterionChange(row: MarkRow, criterionId: number | null): void {
@@ -536,22 +588,39 @@ export class Scoring {
     });
   }
 
-  /** Chốt video đã ghi và upload thành "video bài thi" của phiên. */
+  /** Chốt video đã ghi (2 camera) và upload thành "video bài thi" của phiên. */
   private async uploadSessionVideo(sessionId: number): Promise<void> {
-    const blob = this.recordedBlob();
-    if (!blob || blob.size === 0) return;
-    try {
-      await firstValueFrom(
-        this.sessionApi.uploadSessionVideo(sessionId, this.recordedDuration(), blob),
-      );
-      this.recordedChunks = [];
-    } catch {
-      this.messages.add({
-        severity: 'warn',
-        summary: 'Không lưu được video bài thi',
-        detail: 'Kết quả chấm vẫn được lưu, nhưng video ghi hình upload thất bại.',
-      });
+    const left = this.recordedBlobLeft();
+    const right = this.recordedBlobRight();
+
+    if (left && left.size > 0) {
+      try {
+        await firstValueFrom(this.sessionApi.uploadSessionVideo(sessionId, this.recordedDuration(), left));
+      } catch {
+        this.messages.add({
+          severity: 'warn',
+          summary: 'Không lưu được video camera trái',
+          detail: 'Kết quả chấm vẫn được lưu, nhưng video ghi hình upload thất bại.',
+        });
+      }
     }
+
+    if (right && right.size > 0) {
+      try {
+        await firstValueFrom(
+          this.sessionApi.uploadSessionVideoSecondary(sessionId, this.recordedDuration(), right),
+        );
+      } catch {
+        this.messages.add({
+          severity: 'warn',
+          summary: 'Không lưu được video camera phải',
+          detail: 'Kết quả chấm vẫn được lưu, nhưng video ghi hình upload thất bại.',
+        });
+      }
+    }
+
+    this.leftChunks = [];
+    this.rightChunks = [];
   }
 
   // ----- Camera (2 nguồn) -----
@@ -647,26 +716,20 @@ export class Scoring {
     this.rightOn.set(false);
   }
 
-  private captureStream(): MediaStream | null {
-    if (this.captureSource === 'right' && this.rightStream) return this.rightStream;
-    return this.leftStream ?? this.rightStream;
-  }
-
-  private captureVideoEl(): HTMLVideoElement | undefined {
-    if (this.captureSource === 'right' && this.rightOn()) {
-      return this.videoRightEl()?.nativeElement;
-    }
-    return this.videoLeftEl()?.nativeElement;
-  }
-
   /**
-   * Đóng băng khung hình hiện tại của nguồn quay thành blob PNG.
+   * Đóng băng khung hình hiện tại của CẢ 2 camera thành blob PNG (song song).
    * drawImage là thao tác đồng bộ nên khung hình được chốt tại đúng thời điểm gọi,
    * dù live stream vẫn chạy và việc upload phía sau nhanh hay chậm.
    */
-  private grabFrame(): Promise<Blob | null> {
-    const el = this.captureVideoEl();
-    if (!el || !this.cameraOn()) return Promise.resolve(null);
+  private grabFrames(): { left: Promise<Blob | null>; right: Promise<Blob | null> } {
+    return {
+      left: this.grabFrameFrom(this.videoLeftEl()?.nativeElement, this.leftOn()),
+      right: this.grabFrameFrom(this.videoRightEl()?.nativeElement, this.rightOn()),
+    };
+  }
+
+  private grabFrameFrom(el: HTMLVideoElement | undefined, on: boolean): Promise<Blob | null> {
+    if (!el || !on) return Promise.resolve(null);
     const canvas = document.createElement('canvas');
     canvas.width = el.videoWidth || 1280;
     canvas.height = el.videoHeight || 720;
@@ -756,12 +819,14 @@ export class Scoring {
       this.tickHandle = null;
     }
     this.recording.set(false);
-    void this.stopMediaRecorder();
+    void this.stopMediaRecorders();
     this.stopCameras();
     this.releaseObjectUrls();
     // Hủy phiên thì bỏ luôn video đã ghi dở.
-    this.recordedChunks = [];
+    this.leftChunks = [];
+    this.rightChunks = [];
     this.recordedUrl.set(null);
+    this.recordedUrl2.set(null);
     this.pendingFrames.clear();
     this.session.set(null);
     this.marks.set([]);
@@ -777,7 +842,7 @@ export class Scoring {
   ngOnDestroy(): void {
     this.stopAudio();
     if (this.tickHandle) clearInterval(this.tickHandle);
-    void this.stopMediaRecorder();
+    void this.stopMediaRecorders();
     this.stopCameras();
     this.releaseObjectUrls();
   }

@@ -91,4 +91,21 @@ export class SessionService {
   fetchSessionVideoFile(sessionId: number): Observable<Blob> {
     return this.http.get(`${this.base}/${sessionId}/video/file`, { responseType: 'blob' });
   }
+
+  /** Upload video toàn phiên từ camera thứ hai — lưu file, không tạo bản ghi DB riêng. */
+  uploadSessionVideoSecondary(
+    sessionId: number,
+    durationSeconds: number,
+    file: Blob,
+  ): Observable<unknown> {
+    const form = new FormData();
+    form.append('duration_seconds', String(durationSeconds));
+    form.append('file', file, 'session_secondary.webm');
+    return this.http.post(`${this.base}/${sessionId}/video/secondary`, form);
+  }
+
+  /** Tải video bài thi của camera thứ hai dạng blob. */
+  fetchSessionVideoSecondaryFile(sessionId: number): Observable<Blob> {
+    return this.http.get(`${this.base}/${sessionId}/video/secondary/file`, { responseType: 'blob' });
+  }
 }

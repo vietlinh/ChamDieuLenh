@@ -30,6 +30,30 @@ def upload_snapshot(
     }
 
 
+@router.post("/snapshot/secondary", status_code=status.HTTP_201_CREATED)
+def upload_snapshot_secondary(
+    error_record_id: int = Form(...),
+    session_id: int = Form(...),
+    file: UploadFile = File(...),
+    _: UserAccount = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Ảnh minh chứng từ camera thứ hai — lưu file, không tạo bản ghi DB riêng."""
+    return evidence_service.save_snapshot_secondary(db, error_record_id, file, session_id)
+
+
+@router.get("/snapshot/secondary/file")
+def get_snapshot_secondary_file(
+    error_record_id: int = Query(...),
+    session_id: int = Query(...),
+    _: UserAccount = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    path = evidence_service.get_snapshot_secondary_file(session_id, error_record_id)
+    media_type = mimetypes.guess_type(path.name)[0] or "image/jpeg"
+    return FileResponse(path, media_type=media_type)
+
+
 @router.post("/video", status_code=status.HTTP_201_CREATED)
 def upload_video(
     error_record_id: int = Form(...),

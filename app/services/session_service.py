@@ -5,9 +5,9 @@ from fastapi import UploadFile
 from sqlalchemy.orm import Session, joinedload
 
 from app.config import settings
+from app.core.audit_log import record_log as _log
 from app.core.exceptions import bad_request, not_found
 from app.models.candidate import Candidate
-from app.models.config import LogEntry
 from app.models.criteria import Criteria
 from app.models.evidence import ErrorRecord, SessionVideo, SnapshotEvidence, VideoEvidence
 from app.models.score import Score, ScoreDeductionLog
@@ -139,6 +139,17 @@ def delete_session(db: Session, session_id: int) -> None:
     session = db.query(ObservationSession).filter(ObservationSession.id == session_id).first()
     if not session:
         raise not_found("Session")
+    candidate_name = session.candidate.person.full_name if session.candidate and session.candidate.person else None
+    # session_id=None: xóa phiên sẽ cascade xóa luôn log gắn với session_id đó,
+    # nên nhật ký xóa phải đứng độc lập (thông tin nhận dạng ghi thẳng vào message).
+    _log(
+        db,
+        "WARNING",
+        "SessionService",
+        f"Xóa phiên chấm #{session_id} (thí sinh: {candidate_name or session.candidate_id})",
+        None,
+        session.user_id,
+    )
     db.delete(session)
     db.commit()
 
@@ -420,6 +431,43 @@ def save_session_video(db: Session, session_id: int, duration_seconds: float, fi
     return SessionVideoOut.model_validate(video)
 
 
+def save_session_video_secondary(db: Session, session_id: int, duration_seconds: float, file: UploadFile) -> dict:
+    """Video toàn phiên từ camera thứ hai (song song với camera chính).
+
+    Không có bảng riêng: lưu file cạnh video chính với tên cố định theo
+    session_id nên lần ghi lại sẽ tự ghi đè — không cần đổi schema DB.
+    """
+    session = db.query(ObservationSession).filter(ObservationSession.id == session_id).first()
+    if not session:
+        raise not_found("Session")
+
+    content = file.file.read()
+    if not content:
+        raise bad_request("Empty video file")
+
+    dest_dir = Path(settings.DATA_DIR) / "videos" / str(session_id)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    ext = Path(file.filename or "").suffix.lower() or ".webm"
+    dest_path = dest_dir / f"session_secondary{ext}"
+    dest_path.write_bytes(content)
+
+    relative_path = str(dest_path.relative_to(Path(settings.DATA_DIR)))
+    return {
+        "session_id": session_id,
+        "video_path": relative_path,
+        "duration_seconds": duration_seconds or None,
+        "file_size_mb": round(len(content) / (1024 * 1024), 2),
+    }
+
+
+def get_session_video_secondary_file(session_id: int) -> Path:
+    dest_dir = Path(settings.DATA_DIR) / "videos" / str(session_id)
+    matches = sorted(dest_dir.glob("session_secondary.*"))
+    if not matches:
+        raise not_found("Secondary session video file")
+    return matches[0]
+
+
 def get_session_video_file(db: Session, session_id: int) -> Path:
     video = db.query(SessionVideo).filter(SessionVideo.session_id == session_id).first()
     if not video:
@@ -446,7 +494,3 @@ def _load_session(db: Session, session_id: int) -> ObservationSession | None:
     )
 
 
-def _log(db: Session, level: str, source: str, message: str, session_id: int | None = None, user_id: int | None = None) -> None:
-    # Chỉ add vào transaction hiện tại; caller chịu trách nhiệm commit để giữ tính nguyên tử.
-    entry = LogEntry(level=level, source=source, message=message, session_id=session_id, user_id=user_id, runtime_mode=settings.RUNTIME_MODE)
-    db.add(entry)

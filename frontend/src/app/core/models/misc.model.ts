@@ -37,4 +37,5 @@ export interface LogEntryOut {
   user_id: number | null;
   runtime_mode: string;
   created_at: string;
+  username: string | null;
 }

@@ -110,7 +110,7 @@ export class SessionResult {
     });
   }
 
-  /** Mở ảnh snapshot minh chứng của một lỗi. */
+  /** Mở ảnh snapshot minh chứng của một lỗi (camera trái — có bản ghi DB). */
   openEvidence(e: ErrorRecordOut, type: 'image' | 'video'): void {
     if (type === 'image' && e.snapshot_id) {
       this.showEvidence('image', this.evidenceApi.fetchSnapshotFile(e.snapshot_id));
@@ -119,11 +119,29 @@ export class SessionResult {
     }
   }
 
-  /** Mở video ghi hình toàn bộ phiên thi. */
+  /**
+   * Mở ảnh minh chứng từ camera phải. File này không có bản ghi DB riêng (chỉ lưu
+   * cạnh ảnh chính) nên chỉ thử tải khi lỗi đã có ảnh chính — nếu phiên đó chỉ
+   * dùng 1 camera, request sẽ 404 và hiện thông báo tương ứng.
+   */
+  openEvidenceSecondary(e: ErrorRecordOut): void {
+    const sessionId = this.data()?.session.id;
+    if (!e.has_snapshot || sessionId == null) return;
+    this.showEvidence('image', this.evidenceApi.fetchSnapshotSecondaryFile(e.id, sessionId));
+  }
+
+  /** Mở video ghi hình toàn bộ phiên thi — camera trái. */
   openSessionVideo(): void {
     const d = this.data();
     if (!d?.video) return;
     this.showEvidence('video', this.api.fetchSessionVideoFile(d.session.id));
+  }
+
+  /** Mở video ghi hình toàn bộ phiên thi — camera phải (không có bản ghi DB riêng). */
+  openSessionVideoSecondary(): void {
+    const d = this.data();
+    if (!d?.video) return;
+    this.showEvidence('video', this.api.fetchSessionVideoSecondaryFile(d.session.id));
   }
 
   private showEvidence(type: 'image' | 'video', fetcher: ReturnType<EvidenceService['fetchSnapshotFile']>): void {
@@ -143,7 +161,7 @@ export class SessionResult {
         this.messages.add({
           severity: 'error',
           summary: 'Không mở được minh chứng',
-          detail: 'File minh chứng bị thiếu hoặc hỏng.',
+          detail: 'File minh chứng bị thiếu, hỏng, hoặc phiên này chỉ dùng 1 camera.',
         });
       },
     });

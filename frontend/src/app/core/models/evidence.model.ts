@@ -16,6 +16,13 @@ export interface VideoUploadResponse {
   created_at: string;
 }
 
+/** Camera thứ hai: chỉ lưu file, không có bản ghi DB riêng nên không có id. */
+export interface SecondarySnapshotUploadResponse {
+  error_record_id: number;
+  image_path: string;
+  file_size_kb: number | null;
+}
+
 export interface EvidenceOut {
   id: number;
   type: string;

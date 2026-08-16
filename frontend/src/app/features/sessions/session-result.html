@@ -83,7 +83,10 @@
             · {{ v.created_at | date: 'dd/MM/yyyy HH:mm' }}
           </small>
         </div>
-        <p-button label="Xem video bài thi" icon="pi pi-play" (onClick)="openSessionVideo()" />
+        <div class="video-actions">
+          <p-button label="Camera trái" icon="pi pi-play" (onClick)="openSessionVideo()" />
+          <p-button label="Camera phải" icon="pi pi-play" [outlined]="true" (onClick)="openSessionVideoSecondary()" />
+        </div>
       </div>
     } @else {
       <div class="no-score">
@@ -111,7 +114,7 @@
           <th>Chi tiết</th>
           <th style="width: 7rem" class="text-right">Điểm trừ</th>
           <th style="width: 9rem">Thời điểm</th>
-          <th style="width: 8rem">Minh chứng</th>
+          <th style="width: 10rem">Minh chứng</th>
         </tr>
       </ng-template>
       <ng-template pTemplate="body" let-e>
@@ -126,7 +129,10 @@
           <td>{{ e.detected_at | date: 'HH:mm:ss' }}</td>
           <td>
             @if (e.has_snapshot) {
-              <p-button label="Ảnh" icon="pi pi-image" size="small" [outlined]="true" (onClick)="openEvidence(e, 'image')" />
+              <div class="evidence-actions">
+                <p-button label="Trái" icon="pi pi-image" size="small" [outlined]="true" (onClick)="openEvidence(e, 'image')" />
+                <p-button label="Phải" icon="pi pi-image" size="small" [outlined]="true" (onClick)="openEvidenceSecondary(e)" />
+              </div>
             } @else { <span class="text-muted">—</span> }
           </td>
         </tr>

@@ -1,6 +1,7 @@
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.audit_log import record_log
 from app.core.exceptions import conflict, not_found
 from app.models.candidate import Candidate, Officer, Soldier
 from app.models.user import Person
@@ -57,7 +58,7 @@ def get_candidate(db: Session, candidate_id: int) -> Candidate:
     return c
 
 
-def create_candidate(db: Session, payload: CandidateCreate) -> CandidateOut:
+def create_candidate(db: Session, payload: CandidateCreate, user_id: int | None = None) -> CandidateOut:
     existing = db.query(Candidate).filter(Candidate.candidate_code == payload.candidate_code).first()
     if existing:
         raise conflict(f"Candidate code '{payload.candidate_code}' already exists")
@@ -95,13 +96,18 @@ def create_candidate(db: Session, payload: CandidateCreate) -> CandidateOut:
         )
         db.add(officer)
 
+    record_log(
+        db, "INFO", "CandidateService",
+        f"Thêm thí sinh {candidate.candidate_code} - {payload.person.full_name}",
+        user_id=user_id,
+    )
     db.commit()
     db.refresh(candidate)
     candidate = get_candidate(db, candidate.id)
     return _build_out(candidate)
 
 
-def update_candidate(db: Session, candidate_id: int, payload: CandidateUpdate) -> CandidateOut:
+def update_candidate(db: Session, candidate_id: int, payload: CandidateUpdate, user_id: int | None = None) -> CandidateOut:
     candidate = get_candidate(db, candidate_id)
 
     if payload.unit is not None:
@@ -128,11 +134,21 @@ def update_candidate(db: Session, candidate_id: int, payload: CandidateUpdate) -
         if payload.officer.position_title is not None:
             candidate.officer.position_title = payload.officer.position_title
 
+    record_log(
+        db, "INFO", "CandidateService",
+        f"Sửa thí sinh {candidate.candidate_code} (id={candidate_id})",
+        user_id=user_id,
+    )
     db.commit()
     return _build_out(get_candidate(db, candidate_id))
 
 
-def delete_candidate(db: Session, candidate_id: int) -> None:
+def delete_candidate(db: Session, candidate_id: int, user_id: int | None = None) -> None:
     candidate = get_candidate(db, candidate_id)
     candidate.status = "inactive"
+    record_log(
+        db, "WARNING", "CandidateService",
+        f"Xóa (vô hiệu hóa) thí sinh {candidate.candidate_code} (id={candidate_id})",
+        user_id=user_id,
+    )
     db.commit()

@@ -123,13 +123,26 @@ def _feedback_out(f: UserFeedback) -> FeedbackOut:
 # ---------- Logs (UC-23) ----------
 
 def list_logs(db: Session, level: str | None, source: str | None, skip: int, limit: int) -> list[LogEntryOut]:
-    q = db.query(LogEntry)
+    q = db.query(LogEntry).options(joinedload(LogEntry.user))
     if level and level != "all":
         q = q.filter(LogEntry.level == level)
     if source:
         q = q.filter(LogEntry.source.ilike(f"%{source}%"))
     items = q.order_by(LogEntry.created_at.desc()).offset(skip).limit(limit).all()
-    return [LogEntryOut.model_validate(i) for i in items]
+    return [
+        LogEntryOut(
+            id=i.id,
+            level=i.level,
+            source=i.source,
+            message=i.message,
+            session_id=i.session_id,
+            user_id=i.user_id,
+            runtime_mode=i.runtime_mode,
+            created_at=i.created_at,
+            username=i.user.username if i.user else None,
+        )
+        for i in items
+    ]
 
 
 # ---------- Export (UC-21) ----------

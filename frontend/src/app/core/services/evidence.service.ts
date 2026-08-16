@@ -2,7 +2,12 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { EvidenceOut, SnapshotUploadResponse, VideoUploadResponse } from '../models';
+import {
+  EvidenceOut,
+  SecondarySnapshotUploadResponse,
+  SnapshotUploadResponse,
+  VideoUploadResponse,
+} from '../models';
 
 @Injectable({ providedIn: 'root' })
 export class EvidenceService {
@@ -19,6 +24,25 @@ export class EvidenceService {
     form.append('session_id', String(sessionId));
     form.append('file', file, file instanceof File ? file.name : 'snapshot.png');
     return this.http.post<SnapshotUploadResponse>(`${this.base}/snapshot`, form);
+  }
+
+  /** Ảnh minh chứng từ camera thứ hai — lưu file cạnh ảnh chính, không tạo bản ghi DB riêng. */
+  uploadSnapshotSecondary(
+    errorRecordId: number,
+    sessionId: number,
+    file: File | Blob,
+  ): Observable<SecondarySnapshotUploadResponse> {
+    const form = new FormData();
+    form.append('error_record_id', String(errorRecordId));
+    form.append('session_id', String(sessionId));
+    form.append('file', file, file instanceof File ? file.name : 'snapshot.png');
+    return this.http.post<SecondarySnapshotUploadResponse>(`${this.base}/snapshot/secondary`, form);
+  }
+
+  /** Tải ảnh minh chứng của camera thứ hai dạng blob. */
+  fetchSnapshotSecondaryFile(errorRecordId: number, sessionId: number): Observable<Blob> {
+    const params = { error_record_id: String(errorRecordId), session_id: String(sessionId) };
+    return this.http.get(`${this.base}/snapshot/secondary/file`, { params, responseType: 'blob' });
   }
 
   uploadVideo(

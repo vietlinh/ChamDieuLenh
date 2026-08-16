@@ -163,20 +163,11 @@
           [outlined]="!audioPlaying()"
           (onClick)="togglePlayTrack()"
         />
-        @if (cameraOn()) {
-          <p-selectbutton
-            [options]="captureSourceOptions"
-            [(ngModel)]="captureSource"
-            optionLabel="label"
-            optionValue="value"
-            [disabled]="recording()"
-          />
-        }
       </div>
       <small class="text-muted rec-hint">
         @if (recording()) {
           <i class="pi pi-circle-fill rec-dot-icon"></i>
-          Đang ghi hình bài thi — video sẽ lưu khi chốt điểm ở bước review.
+          Đang ghi hình bài thi ({{ rightOn() ? 'cả 2 camera' : '1 camera' }}) — video sẽ lưu khi chốt điểm ở bước review.
         } @else {
           <i class="pi pi-info-circle"></i>
           Bấm "Bắt đầu quay & chấm" để chạy đồng hồ, ghi hình và bật phím đánh dấu lỗi.
@@ -220,11 +211,20 @@
           <div class="mark-list">
             @for (m of marksDesc(); track m.key) {
               <div class="mark-item">
-                @if (m.snapshotUrl) {
-                  <img class="mark-thumb" [src]="m.snapshotUrl" alt="Ảnh mốc lỗi" />
-                } @else {
-                  <div class="mark-thumb placeholder"><i class="pi pi-image"></i></div>
-                }
+                <div class="mark-thumbs">
+                  @if (m.snapshotUrl) {
+                    <img class="mark-thumb" [src]="m.snapshotUrl" alt="Ảnh mốc lỗi - camera trái" />
+                  } @else {
+                    <div class="mark-thumb placeholder"><i class="pi pi-image"></i></div>
+                  }
+                  @if (rightOn()) {
+                    @if (m.snapshotUrl2) {
+                      <img class="mark-thumb" [src]="m.snapshotUrl2" alt="Ảnh mốc lỗi - camera phải" />
+                    } @else {
+                      <div class="mark-thumb placeholder"><i class="pi pi-image"></i></div>
+                    }
+                  }
+                </div>
                 <div class="mark-meta">
                   <span class="mark-time mono">{{ clock(m.offset) }}</span>
                   <small class="text-muted">{{ m.markedAt | date: 'HH:mm:ss' }}</small>
@@ -276,20 +276,29 @@
   <div class="review-grid">
     <!-- Cột trái: xem lại video + điểm dự kiến -->
     <div class="replay-col">
-      <div class="camera-frame">
-        @if (recordedUrl(); as url) {
-          <video #replayRef class="camera-video" [src]="url" controls playsinline></video>
-        } @else {
-          <div class="camera-placeholder">
-            <i class="pi pi-video-slash"></i>
-            <p>Không có bản ghi</p>
-            <small>Camera không bật hoặc trình duyệt không hỗ trợ ghi hình. Vẫn chấm được theo mốc thời gian và ảnh minh chứng.</small>
+      <div class="camera-duo">
+        <div class="camera-frame">
+          <span class="cam-label">Camera trái</span>
+          @if (recordedUrl(); as url) {
+            <video #replayRef class="camera-video" [src]="url" controls playsinline></video>
+          } @else {
+            <div class="camera-placeholder">
+              <i class="pi pi-video-slash"></i>
+              <p>Không có bản ghi</p>
+              <small>Camera không bật hoặc trình duyệt không hỗ trợ ghi hình. Vẫn chấm được theo mốc thời gian và ảnh minh chứng.</small>
+            </div>
+          }
+        </div>
+        @if (recordedUrl2(); as url2) {
+          <div class="camera-frame">
+            <span class="cam-label">Camera phải</span>
+            <video #replayRef2 class="camera-video" [src]="url2" controls playsinline muted></video>
           </div>
         }
       </div>
       <small class="text-muted rec-hint">
         <i class="pi pi-info-circle"></i>
-        Bấm vào một mốc lỗi bên phải để tua video về ngay trước thời điểm đó.
+        Bấm vào một mốc lỗi bên phải để tua (cả 2 camera) về ngay trước thời điểm đó.
       </small>
 
       @if (isExam()) {
@@ -375,11 +384,16 @@
                 </div>
 
                 <div class="rv-body">
-                  @if (m.snapshotUrl) {
-                    <img class="rv-thumb" [src]="m.snapshotUrl" alt="Ảnh mốc lỗi" />
-                  } @else {
-                    <div class="rv-thumb placeholder"><i class="pi pi-image"></i></div>
-                  }
+                  <div class="rv-thumbs">
+                    @if (m.snapshotUrl) {
+                      <img class="rv-thumb" [src]="m.snapshotUrl" alt="Ảnh mốc lỗi - camera trái" />
+                    } @else {
+                      <div class="rv-thumb placeholder"><i class="pi pi-image"></i></div>
+                    }
+                    @if (m.snapshotUrl2) {
+                      <img class="rv-thumb" [src]="m.snapshotUrl2" alt="Ảnh mốc lỗi - camera phải" />
+                    }
+                  </div>
                   <div class="rv-fields">
                     <p-select
                       [options]="criteria()"

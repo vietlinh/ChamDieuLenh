@@ -99,6 +99,29 @@ def upload_session_video(
     return session_service.save_session_video(db, session_id, duration_seconds, file)
 
 
+@router.post("/{session_id}/video/secondary", status_code=status.HTTP_201_CREATED)
+def upload_session_video_secondary(
+    session_id: int,
+    duration_seconds: float = Form(0),
+    file: UploadFile = File(...),
+    _: UserAccount = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Video toàn phiên từ camera thứ hai — lưu file, không tạo bản ghi DB riêng."""
+    return session_service.save_session_video_secondary(db, session_id, duration_seconds, file)
+
+
+@router.get("/{session_id}/video/secondary/file")
+def get_session_video_secondary_file(
+    session_id: int,
+    _: UserAccount = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    path = session_service.get_session_video_secondary_file(session_id)
+    media_type = mimetypes.guess_type(path.name)[0] or "video/webm"
+    return FileResponse(path, media_type=media_type)
+
+
 @router.get("/{session_id}/video/file")
 def get_session_video_file(
     session_id: int,
