@@ -10,7 +10,7 @@ import { Knob } from 'primeng/knob';
 import { FormsModule } from '@angular/forms';
 import { ProgressSpinner } from 'primeng/progressspinner';
 import { Dialog } from 'primeng/dialog';
-import { MessageService } from 'primeng/api';
+import { MessageService, PrimeTemplate } from 'primeng/api';
 import { SessionService } from '../../core/services/session.service';
 import { EvidenceService } from '../../core/services/evidence.service';
 import { MarchTypeService } from '../../core/services/march-type.service';
@@ -37,6 +37,7 @@ import {
     Knob,
     ProgressSpinner,
     Dialog,
+    PrimeTemplate,
   ],
   templateUrl: './session-result.html',
   styleUrl: './session-result.scss',

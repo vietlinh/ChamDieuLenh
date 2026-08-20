@@ -6,7 +6,7 @@ import { TableModule } from 'primeng/table';
 import { Button } from 'primeng/button';
 import { Tag } from 'primeng/tag';
 import { Select } from 'primeng/select';
-import { ConfirmationService, MessageService } from 'primeng/api';
+import { ConfirmationService, MessageService, PrimeTemplate } from 'primeng/api';
 import { SessionService } from '../../core/services/session.service';
 import { MarchTypeService } from '../../core/services/march-type.service';
 import { SessionOut } from '../../core/models';
@@ -20,7 +20,7 @@ import {
 
 @Component({
   selector: 'app-sessions',
-  imports: [DatePipe, DecimalPipe, FormsModule, TableModule, Button, Tag, Select],
+  imports: [DatePipe, DecimalPipe, FormsModule, TableModule, Button, Tag, Select, PrimeTemplate],
   templateUrl: './sessions.html',
   styleUrl: './sessions.scss',
 })

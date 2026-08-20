@@ -5,13 +5,13 @@ import { TableModule } from 'primeng/table';
 import { Tag } from 'primeng/tag';
 import { Message } from 'primeng/message';
 import { FileUpload, FileSelectEvent } from 'primeng/fileupload';
-import { MessageService } from 'primeng/api';
+import { MessageService, PrimeTemplate } from 'primeng/api';
 import { CandidateService } from '../../core/services/candidate.service';
 import { ImportPreviewResponse } from '../../core/models';
 
 @Component({
   selector: 'app-import-dialog',
-  imports: [Dialog, Button, TableModule, Tag, Message, FileUpload],
+  imports: [Dialog, Button, TableModule, Tag, Message, FileUpload, PrimeTemplate],
   templateUrl: './import-dialog.html',
   styleUrl: './import-dialog.scss',
 })

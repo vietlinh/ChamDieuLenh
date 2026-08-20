@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
-import { MenuItem, MessageService } from 'primeng/api';
+import { MenuItem, MessageService, PrimeTemplate } from 'primeng/api';
 import { Menu } from 'primeng/menu';
 import { Avatar } from 'primeng/avatar';
 import { Button } from 'primeng/button';
@@ -38,6 +38,7 @@ interface NavItem {
     Tooltip,
     Textarea,
     Rating,
+    PrimeTemplate,
   ],
   templateUrl: './main-layout.html',
   styleUrl: './main-layout.scss',

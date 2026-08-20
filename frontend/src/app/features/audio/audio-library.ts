@@ -6,7 +6,7 @@ import { Button } from 'primeng/button';
 import { InputText } from 'primeng/inputtext';
 import { Dialog } from 'primeng/dialog';
 import { Card } from 'primeng/card';
-import { ConfirmationService, MessageService } from 'primeng/api';
+import { ConfirmationService, MessageService, PrimeTemplate } from 'primeng/api';
 import { AudioService } from '../../core/services/audio.service';
 import { AudioTrackOut } from '../../core/models';
 
@@ -20,6 +20,7 @@ import { AudioTrackOut } from '../../core/models';
     InputText,
     Dialog,
     Card,
+    PrimeTemplate,
   ],
   templateUrl: './audio-library.html',
   styleUrl: './audio-library.scss',

@@ -11,7 +11,7 @@ import { SelectButton } from 'primeng/selectbutton';
 import { ToggleSwitch } from 'primeng/toggleswitch';
 import { Tag } from 'primeng/tag';
 import { Dialog } from 'primeng/dialog';
-import { ConfirmationService, MessageService } from 'primeng/api';
+import { ConfirmationService, MessageService, PrimeTemplate } from 'primeng/api';
 import { CriteriaService } from '../../core/services/criteria.service';
 import { MarchTypeService } from '../../core/services/march-type.service';
 import {
@@ -37,6 +37,7 @@ import {
     ToggleSwitch,
     Tag,
     Dialog,
+    PrimeTemplate,
   ],
   templateUrl: './barem.html',
   styleUrl: './barem.scss',

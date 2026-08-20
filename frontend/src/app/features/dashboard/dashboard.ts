@@ -7,6 +7,7 @@ import { TableModule } from 'primeng/table';
 import { Tag } from 'primeng/tag';
 import { Button } from 'primeng/button';
 import { Skeleton } from 'primeng/skeleton';
+import { PrimeTemplate } from 'primeng/api';
 import { CandidateService } from '../../core/services/candidate.service';
 import { SessionService } from '../../core/services/session.service';
 import { MarchTypeService } from '../../core/services/march-type.service';
@@ -20,7 +21,7 @@ import {
 
 @Component({
   selector: 'app-dashboard',
-  imports: [DatePipe, DecimalPipe, Card, TableModule, Tag, Button, Skeleton],
+  imports: [DatePipe, DecimalPipe, Card, TableModule, Tag, Button, Skeleton, PrimeTemplate],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.scss',
 })

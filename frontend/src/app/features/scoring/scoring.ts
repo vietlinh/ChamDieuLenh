@@ -18,7 +18,7 @@ import { InputText } from 'primeng/inputtext';
 import { Tag } from 'primeng/tag';
 import { Card } from 'primeng/card';
 import { Knob } from 'primeng/knob';
-import { ConfirmationService, MessageService } from 'primeng/api';
+import { ConfirmationService, MessageService, PrimeTemplate } from 'primeng/api';
 import { CandidateService } from '../../core/services/candidate.service';
 import { CriteriaService } from '../../core/services/criteria.service';
 import { SessionService } from '../../core/services/session.service';
@@ -86,6 +86,7 @@ const MARK_COOLDOWN_MS = 300;
     Tag,
     Card,
     Knob,
+    PrimeTemplate,
   ],
   templateUrl: './scoring.html',
   styleUrl: './scoring.scss',
@@ -127,11 +128,6 @@ export class Scoring {
     { label: 'Luyện tập', value: 'practice' as PracticeMode },
   ];
   readonly marchTypeOptions = this.marchTypes.options;
-  readonly strictnessOptions = [
-    { label: 'Dễ', value: 'easy' as Strictness },
-    { label: 'Bình thường', value: 'normal' as Strictness },
-    { label: 'Nghiêm ngặt', value: 'strict' as Strictness },
-  ];
 
   // ----- Active state -----
   readonly session = signal<SessionOut | null>(null);

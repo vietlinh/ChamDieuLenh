@@ -7,7 +7,7 @@ import { InputNumber } from 'primeng/inputnumber';
 import { ToggleSwitch } from 'primeng/toggleswitch';
 import { Tag } from 'primeng/tag';
 import { Dialog } from 'primeng/dialog';
-import { ConfirmationService, MessageService } from 'primeng/api';
+import { ConfirmationService, MessageService, PrimeTemplate } from 'primeng/api';
 import { MarchTypeService } from '../../core/services/march-type.service';
 import { MarchTypeCreate, MarchTypeOut, MarchTypeUpdate } from '../../core/models';
 
@@ -23,6 +23,7 @@ import { MarchTypeCreate, MarchTypeOut, MarchTypeUpdate } from '../../core/model
     ToggleSwitch,
     Tag,
     Dialog,
+    PrimeTemplate,
   ],
   templateUrl: './march-types.html',
   styleUrl: './march-types.scss',

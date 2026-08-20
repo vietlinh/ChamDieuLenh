@@ -10,7 +10,7 @@ import { Dialog } from 'primeng/dialog';
 import { IconField } from 'primeng/iconfield';
 import { InputIcon } from 'primeng/inputicon';
 import { Chip } from 'primeng/chip';
-import { ConfirmationService, MessageService } from 'primeng/api';
+import { ConfirmationService, MessageService, PrimeTemplate } from 'primeng/api';
 import { CandidateService } from '../../core/services/candidate.service';
 import { MiscService } from '../../core/services/misc.service';
 import {
@@ -44,6 +44,7 @@ import { ImportDialog } from './import-dialog';
     InputIcon,
     Chip,
     ImportDialog,
+    PrimeTemplate,
   ],
   templateUrl: './candidates.html',
   styleUrl: './candidates.scss',

@@ -7,7 +7,7 @@ import { InputText } from 'primeng/inputtext';
 import { Select } from 'primeng/select';
 import { Tag } from 'primeng/tag';
 import { Card } from 'primeng/card';
-import { MessageService } from 'primeng/api';
+import { MessageService, PrimeTemplate } from 'primeng/api';
 import { MiscService } from '../../core/services/misc.service';
 import { FeedbackOut, LogEntryOut } from '../../core/models';
 import { Severity } from '../../shared/labels';
@@ -16,7 +16,7 @@ type ExportScope = 'candidates' | 'sessions' | 'criteria' | 'logs';
 
 @Component({
   selector: 'app-logs',
-  imports: [FormsModule, DatePipe, TableModule, Button, InputText, Select, Tag, Card],
+  imports: [FormsModule, DatePipe, TableModule, Button, InputText, Select, Tag, Card, PrimeTemplate],
   templateUrl: './logs.html',
   styleUrl: './logs.scss',
 })
